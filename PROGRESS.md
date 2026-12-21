@@ -39,3 +39,45 @@ git clone -b dev https://github.com/shubha07m/vlm-time-machine.git
 cd vlm-time-machine
 
 GitHub authentication is required.
+
+## Episode 002 - Documentation and Hardware Inspection
+
+Date: 2026-12-21
+Status: Completed
+
+### Verified
+
+- Project rules and initial documentation committed.
+- Verified documentation commit: ee2676a.
+- dev synchronized with origin/dev.
+- main remains at e301354.
+- Working tree verified clean.
+
+### Hardware
+
+- Platform: macOS 26.6.2, Darwin arm64.
+- Processor: Apple M4 Max.
+- Unified memory: 64 GiB.
+- Available disk: 29 GiB.
+- Base Python: 3.12.9.
+- Conda: 25.1.1.
+
+### Constraints
+
+- Disk utilization is 97%.
+- MPS runtime capability not yet tested.
+- No project-specific environment or model installed.
+
+### Decisions
+
+- Continue development on dev.
+- Retain Conda for environment management.
+- Survey VLM candidates before installing dependencies.
+- Engage Codex after establishing the initial working
+  foundation and clearer repository requirements.
+- Avoid premature repository expansion.
+
+### Next Step
+
+Inspect disk usage and existing model caches.
+Finalize MVP scope and select a usable zero-shot VLM.
