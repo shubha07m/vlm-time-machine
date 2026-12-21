@@ -81,3 +81,38 @@ Status: Completed
 
 Inspect disk usage and existing model caches.
 Finalize MVP scope and select a usable zero-shot VLM.
+
+## Episode 003 - Cache Inspection and Portability
+
+Date: 2026-12-21
+Status: Completed
+
+### Verified
+
+- Previous progress commit: 63c1cff.
+- dev synchronized with origin/dev.
+- Working tree clean before this episode.
+- Hugging Face cache: 57 GB.
+- Ollama model storage: 164 GB.
+- Conda package cache: 23 GB.
+- PyTorch cache: 392 MB.
+- Ollama available on current machine.
+
+### Decisions
+
+- Existing installations are optional optimizations,
+  not project prerequisites.
+- Fresh installation must work without existing models
+  or project-specific environments.
+- Target portability includes Apple Silicon, CPU
+  and Linux/CUDA systems.
+- Model selection must prioritize quality, usability,
+  trainability and portability over cache availability.
+- No model downloads or dependency installations yet.
+
+### Next Step
+
+- Finalize the initial product workflow.
+- Survey current zero-shot VLM candidates.
+- Select model and inference framework.
+- Establish a versioned project environment.
