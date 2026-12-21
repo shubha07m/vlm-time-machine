@@ -1,0 +1,7 @@
+name: vlm-time-machine-data
+channels:
+  - conda-forge
+  - nodefaults
+dependencies:
+  - python=3.12.12
+  - pillow=12.0.0

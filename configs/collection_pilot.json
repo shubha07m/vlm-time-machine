@@ -1,0 +1,187 @@
+{
+  "schema_version": 1,
+  "campaign_id": "pilot-001",
+  "status": "pilot_completed",
+  "data_root_default": "data",
+  "data_root_env": "VLM_DATA_DIR",
+  "user_agent": "vlm-time-machine/0.1 (bounded source-validation pilot)",
+  "limits": {
+    "max_images": 24,
+    "max_download_bytes": 67108864,
+    "max_data_bytes": 83886080,
+    "max_image_bytes": 4194304,
+    "max_metadata_bytes": 2097152,
+    "max_pixels": 40000000,
+    "min_short_edge": 480,
+    "timeout_seconds": 30,
+    "max_attempts": 3,
+    "retry_delays_seconds": [
+      2,
+      8
+    ],
+    "min_request_interval_seconds": 7
+  },
+  "training_approved": false,
+  "sources": [
+    {
+      "source": "phenocam",
+      "priority": 1,
+      "location_id": "harvard",
+      "location_name": "EMS Tower, Harvard Forest, Petersham, Massachusetts",
+      "metadata_url": "https://phenocam.nau.edu/api/cameras/?Sitename__iexact=harvard&format=json",
+      "discovery_url": "https://phenocam.nau.edu/api/middayimages/harvard/?format=json",
+      "source_page": "https://phenocam.nau.edu/webcam/sites/harvard/",
+      "target_dates": [
+        "2016-03-15",
+        "2016-06-15",
+        "2016-09-15",
+        "2016-12-15",
+        "2024-03-15",
+        "2024-06-15",
+        "2024-09-15",
+        "2024-12-15",
+        "2026-03-15",
+        "2026-06-15",
+        "2026-09-15",
+        "2026-12-15"
+      ],
+      "nearest_day_tolerance": 3,
+      "tie_break": "earlier_date_then_source_id",
+      "max_images": 12,
+      "rendition": "original_jpeg",
+      "expected_license": "CC BY 4.0",
+      "license_evidence_url": "https://phenocam.nau.edu/webcam/fairuse_statement/"
+    },
+    {
+      "source": "nps",
+      "priority": 2,
+      "max_images": 6,
+      "rendition": "provider_webp_1300",
+      "source_page": "https://www.nps.gov/glac/learn/nature/glacier-repeat-photos.htm",
+      "license_evidence_urls": [
+        "https://www.nps.gov/aboutus/disclaimer.htm",
+        "https://www.usgs.gov/information-policies-and-instructions/copyrights-and-credits"
+      ],
+      "items": [
+        {
+          "id": "nps-swiftcurrent-2015",
+          "location_id": "swiftcurrent",
+          "capture_date": "2015-08-05",
+          "download_url": "https://www.nps.gov/common/uploads/imr/park/glac/AD06E138-90FD-F81D-BA2ABCCA7A6B0C5F/AD06E138-90FD-F81D-BA2ABCCA7A6B0C5F.JPG?autorotate=false&maxWidth=1300&maxHeight=1020&format=webp",
+          "creator": "USGS McKeon",
+          "expected_license": "U.S. public domain (agency-authored work)",
+          "location_name": "Swiftcurrent Glacier, Glacier National Park, Montana, USA"
+        },
+        {
+          "id": "nps-swiftcurrent-2025",
+          "location_id": "swiftcurrent",
+          "capture_date": "2025-08-30",
+          "download_url": "https://www.nps.gov/common/uploads/imr/park/glac/AD08C98B-F01F-247B-2B99FB1C5239973D/AD08C98B-F01F-247B-2B99FB1C5239973D.JPG?autorotate=false&maxWidth=1300&maxHeight=1020&format=webp",
+          "creator": "NPS Lombardi",
+          "expected_license": "U.S. public domain (agency-authored work)",
+          "location_name": "Swiftcurrent Glacier, Glacier National Park, Montana, USA"
+        },
+        {
+          "id": "nps-grinnell-2016",
+          "location_id": "grinnell",
+          "capture_date": "2016-09-27",
+          "download_url": "https://www.nps.gov/common/uploads/imr/park/glac/AE068B08-D043-3BF3-1577255EB93FC993/AE068B08-D043-3BF3-1577255EB93FC993.JPG?autorotate=false&maxWidth=1300&maxHeight=1020&format=webp",
+          "creator": "USGS McKeon",
+          "expected_license": "U.S. public domain (agency-authored work)",
+          "location_name": "Grinnell Glacier, Glacier National Park, Montana, USA"
+        },
+        {
+          "id": "nps-grinnell-2025",
+          "location_id": "grinnell",
+          "capture_date": "2025-09-06",
+          "download_url": "https://www.nps.gov/common/uploads/imr/park/glac/AE09971A-F5F3-DCAD-8FB8256AC4740A47/AE09971A-F5F3-DCAD-8FB8256AC4740A47.JPG?autorotate=false&maxWidth=1300&maxHeight=1020&format=webp",
+          "creator": "NPS Lombardi",
+          "expected_license": "U.S. public domain (agency-authored work)",
+          "location_name": "Grinnell Glacier, Glacier National Park, Montana, USA"
+        },
+        {
+          "id": "nps-piegan-2015",
+          "location_id": "piegan",
+          "capture_date": "2015-09-14",
+          "download_url": "https://www.nps.gov/common/uploads/imr/park/glac/79033324-B079-7D72-D4BB719C3A8493DB/79033324-B079-7D72-D4BB719C3A8493DB.JPG?autorotate=false&maxWidth=1300&maxHeight=1020&format=webp",
+          "creator": "USGS McKeon",
+          "expected_license": "U.S. public domain (agency-authored work)",
+          "location_name": "Piegan Glacier, Glacier National Park, Montana, USA"
+        },
+        {
+          "id": "nps-piegan-2025",
+          "location_id": "piegan",
+          "capture_date": "2025-09-13",
+          "download_url": "https://www.nps.gov/common/uploads/imr/park/glac/79807E4D-E3DF-712E-8E5E81B7F2701360/79807E4D-E3DF-712E-8E5E81B7F2701360.JPG?autorotate=false&maxWidth=1300&maxHeight=1020&format=webp",
+          "creator": "NPS Lombardi",
+          "expected_license": "U.S. public domain (agency-authored work)",
+          "location_name": "Piegan Glacier, Glacier National Park, Montana, USA"
+        }
+      ]
+    },
+    {
+      "source": "loc",
+      "priority": 3,
+      "location_id": "lincoln-memorial",
+      "location_name": "Lincoln Memorial, Washington, DC",
+      "max_images": 2,
+      "rendition": "largest_jpeg_at_most_1280px",
+      "metadata_url_template": "https://www.loc.gov/item/{item_id}/?fo=json",
+      "expected_rights": "No known restrictions on publication; Harris & Ewing expired copyrights",
+      "license_evidence_url": "https://wwws.loc.gov/rr/print/res/140_harr.html",
+      "items": [
+        {
+          "item_id": "2016866919",
+          "capture_year": "1915"
+        },
+        {
+          "item_id": "2016867126",
+          "capture_year": "1917"
+        }
+      ]
+    },
+    {
+      "source": "commons",
+      "priority": 4,
+      "location_id": "eiffel-tower",
+      "location_name": "Eiffel Tower, Paris, France",
+      "max_images": 4,
+      "rendition": "thumbnail_width_1280",
+      "api_url": "https://commons.wikimedia.org/w/api.php",
+      "items": [
+        {
+          "page_id": 16471778,
+          "source_page": "https://commons.wikimedia.org/wiki/File:Au_pied_de_la_Tour_Eiffel.jpg",
+          "expected_capture_date": "2010-07-26",
+          "expected_license": "CC BY-SA 3.0",
+          "creator": "Angelsansailes",
+          "reviewed_revision_url": "https://commons.wikimedia.org/w/index.php?oldid=1135695003"
+        },
+        {
+          "page_id": 67416194,
+          "source_page": "https://commons.wikimedia.org/wiki/File:56331-Paris_(36322931915).jpg",
+          "expected_capture_date": "2017-05-26",
+          "expected_license": "CC BY 2.0",
+          "creator": "xiquinhosilva from Cacau",
+          "reviewed_revision_url": "https://commons.wikimedia.org/w/index.php?oldid=1177158484"
+        },
+        {
+          "page_id": 178495650,
+          "source_page": "https://commons.wikimedia.org/wiki/File:2018-06_Paris_(97).jpg",
+          "expected_capture_date": "2018-06-16",
+          "expected_license": "CC BY 4.0",
+          "creator": "Marek Mróz",
+          "reviewed_revision_url": "https://commons.wikimedia.org/w/index.php?oldid=1186988071"
+        },
+        {
+          "page_id": 82065700,
+          "source_page": "https://commons.wikimedia.org/wiki/File:10-Tour_Eiffel.jpg",
+          "expected_capture_date": "2019-08-15",
+          "expected_license": "CC BY-SA 4.0",
+          "creator": "Chrysanthi Kostidi",
+          "reviewed_revision_url": "https://commons.wikimedia.org/w/index.php?oldid=1155923434"
+        }
+      ]
+    }
+  ]
+}
