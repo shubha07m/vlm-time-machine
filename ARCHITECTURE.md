@@ -25,15 +25,21 @@ vlm-time-machine/
   PROGRESS.md
   .gitignore
   environment-collection.yml # Dedicated CPU-only Conda environment
+  environment-inference.yml  # Versioned Transformers/PyTorch Conda environment
   docs/
     data_source_validation.md
     data_collection_plan.md
   configs/
     collection_pilot.json    # Public seed metadata and configurable limits
+    inference.json           # Checkpoint, runtime, images, generation and output
   scripts/
     collect_data.py          # Collector and direct observation loader
+    infer.py                 # Offline selection, execution and trusted envelope
+    vlm_harness.py           # Model-independent task/messages/contract/validation
+    vlm_adapter.py           # Qwen3-VL processor, template, tensors and generation
   tests/
     test_collect_data.py     # Four focused offline test groups
+    test_inference.py        # Config, metadata boundary, validation and storage
   PROJECT.md                 # Local, Git-ignored continuity
   data/                      # Local, Git-ignored observations
     inference_test/
@@ -44,6 +50,7 @@ vlm-time-machine/
     collected/
       manifest.json          # Active pilot: 24 observations, 8 sequences
       phenocam/harvard/       # 7 newly downloaded images
+    inference/               # Unique result envelopes, including invalid attempts
 ```
 
 ## File Responsibilities
@@ -66,6 +73,16 @@ vlm-time-machine/
   safe manifest storage, sequence grouping and direct image loading.
 - tests/test_collect_data.py: Source/config parsing, failure handling,
   reuse/storage and sequence/loading tests. Fixtures require no network or samples.
+- configs/inference.json: Complete inference configuration, independent of task content.
+- environment-inference.yml: Separate pinned Python/Pillow/Transformers/PyTorch stack.
+- scripts/infer.py: CLI/config validation, existing loader reuse, adjacent or longer
+  contiguous windows, alias mapping, trusted metadata attachment and JSON storage.
+- scripts/vlm_harness.py: System/task instructions, output contract, canonical
+  pixel/text messages, input allowlist and strict parsing/structural validation.
+- scripts/vlm_adapter.py: Dense Qwen3-VL checkpoint compatibility, processor and
+  model loading, chat-template application, tensors, device/dtype and generation.
+- tests/test_inference.py: Offline boundary/configuration/output failure checks;
+  no benchmark framework or model downloads.
 - PROJECT.md: Concise local task continuity; never committed.
 - data/inference_test/: Small source-validation samples and essential
   provenance. Not a training or evaluation dataset.
@@ -157,8 +174,8 @@ and checkpoint integration over collection infrastructure.
 Missing observations become explicit shortfalls. Capture dates retain precision
 and uncertainty; upload/update times never replace them. Sequences order disjoint
 capture dates and carry viewpoint/review flags. Future inference can load a location
-or sequence directly, open the referenced images and pass trusted metadata to
-Qwen3-VL without manual organization or a format-conversion step. Development
+or sequence directly without manual organization or a format-conversion step.
+Only allowlisted inputs reach the model; complete original metadata stays in the application. Development
 inference may inspect pending sequences but must preserve their review status.
 
 Eleven tests in four offline groups pass. The three-image Harvard demonstration
@@ -241,12 +258,12 @@ Synthetic transitions must be clearly identified.
 
 ## Structured VLM Output Contract
 
-Proposed `schema_version:1`, shared by zero-shot, teacher and post-trained
-student models; Qwen/Qwen3-VL-4B-Instruct is the initial inference candidate.
-Exact teacher/student checkpoints await practical testing. The contract is not
-implemented or model-tested. The caller supplies
-2+ validated image IDs/pixels in metadata-verified order with the sequence's
-viewpoint and human-review status. An application-owned
+Implemented `schema_version:1`, intended for zero-shot, teacher and post-trained
+student models; Qwen/Qwen3-VL-4B-Instruct has run on real collected pairs.
+Exact teacher/student checkpoints await practical testing. The caller supplies
+2+ validated image aliases/pixels in application-asserted chronological order.
+Metadata ON additionally supplies allowlisted date/location context; neither mode
+supplies prior viewpoint, suitability or human-review judgments. An application-owned
 envelope contains sequence ID, capture labels/precision, location, relative paths,
 source URLs and attribution; the VLM cannot write those fields.
 
@@ -256,45 +273,45 @@ below illustrates the format, **not an executed inference result**:
 ```json
 {
   "schema_version": 1,
-  "image_ids": ["phenocam-2024-06-15", "phenocam-2024-12-15"],
+  "image_ids": ["I01", "I02"],
   "persistent_elements": [
     {
       "description": "The ridge and foreground instrument remain visible.",
       "evidence": [
-        {"image_id": "phenocam-2024-06-15", "description": "Ridge behind the canopy; instrument at lower right."},
-        {"image_id": "phenocam-2024-12-15", "description": "Corresponding ridge and instrument in the later frame."}
+        {"image_id": "I01", "description": "Ridge behind the canopy; instrument at lower right."},
+        {"image_id": "I02", "description": "Corresponding ridge and instrument in the later frame."}
       ]
     }
   ],
   "changes": [
     {
       "description": "Dense green foliage gives way to visible bare branches.",
-      "from_image_id": "phenocam-2024-06-15",
-      "to_image_id": "phenocam-2024-12-15",
+      "from_image_id": "I01",
+      "to_image_id": "I02",
       "evidence": [
-        {"image_id": "phenocam-2024-06-15", "description": "Green crowns cover much of the slope."},
-        {"image_id": "phenocam-2024-12-15", "description": "Branch patterns are exposed across the slope."}
+        {"image_id": "I01", "description": "Green crowns cover much of the slope."},
+        {"image_id": "I02", "description": "Branch patterns are exposed across the slope."}
       ]
     }
   ],
   "uncertainties": [
     {
-      "image_ids": ["phenocam-2024-06-15", "phenocam-2024-12-15"],
+      "image_ids": ["I01", "I02"],
       "description": "Seasonal foliage and illumination differ; this does not establish tree loss."
     }
   ],
   "pair_suitability": [
     {
-      "from_image_id": "phenocam-2024-06-15",
-      "to_image_id": "phenocam-2024-12-15",
+      "from_image_id": "I01",
+      "to_image_id": "I02",
       "status": "good",
       "reason": "Shared ridge and foreground instrument support comparison."
     }
   ],
   "transition_captions": [
     {
-      "from_image_id": "phenocam-2024-06-15",
-      "to_image_id": "phenocam-2024-12-15",
+      "from_image_id": "I01",
+      "to_image_id": "I02",
       "text": "The canopy opens from green foliage to bare branches."
     }
   ]
@@ -326,4 +343,173 @@ chosen/rejected responses. A later small converter resolves image references plu
 query and accepted response into multimodal training examples without copying
 images. Collected images alone are not supervised examples. Training requires
 rights review and independent evaluation separation by physical location across
-sources. No converter, training directory or inference pipeline is created now.
+sources. The inference pipeline is implemented; no converter or training directory exists yet.
+
+
+## Implemented Offline Inference Flow
+
+```mermaid
+flowchart TD
+    A[Collected images + original metadata] --> B[collect_data.py: load_observations]
+    B --> C[infer.py: read_config / prepare_request]
+    C --> D{prepare_request: metadata mode}
+    D -->|ON: allowed date/location context| E[vlm_harness.py: format_context / build_messages]
+    D -->|OFF: pixels, aliases, asserted order only| E
+    E --> F[vlm_adapter.py: prepare_inputs]
+    F --> G[vlm_adapter.py: generate — VLM generation]
+    G -->|Model-generated raw JSON text| H[vlm_harness.py: parse_response / validate]
+    H --> I[infer.py: run — trusted metadata attachment]
+    B -->|Application-owned original metadata; bypasses VLM| I
+    I --> J[infer.py: save_result — saved timed JSON]
+    J -. Planned .-> K[Future visualization]
+    J -. Planned .-> L[Future training-data preparation / training]
+```
+
+This shows data flow: configuration is read before loading observations, and the
+application initializes the result envelope before generation, then adds the raw
+response and validation. Both routes include the harness task/JSON contract and
+ordered pixels with opaque aliases. Model-generated descriptions stay separate
+from application-owned dates, location, source records and runtime provenance.
+Downstream consumers are planned and must check validation and review status.
+
+1. `infer.read_config()` applies explicit CLI overrides to the central JSON config.
+   Root precedence is CLI, VLM_DATA_DIR, config. Manifest/output paths are relative
+   to that root (absolute manifest paths are accepted); output must remain below
+   the root. Model/cache paths are independent of the task harness.
+2. `load_observations()` verifies and returns RGB images plus trusted metadata.
+   `infer.prepare_request()` selects a contiguous chronological window, default
+   two adjacent images, and retains a deterministic alias-to-canonical-ID mapping.
+   All requested windows are checked before model download/load. Sequence loading
+   preserves manifest order; it permits absent capture dates/location records.
+   `validate_record(require_capture=False)` is used only for explicit sequences;
+   collection retains required dates and location-based loading retains sorting.
+3. `infer.prepare_request()` routes `metadata=on|off`. ON projects only
+   capture.value/precision/uncertainty and location.name; OFF routes no contextual
+   fields. `vlm_harness.format_context()` normalizes missing values, validates
+   precision and computes adjacent signed calendar-day differences. The harness
+   `build_messages()` combines this context with fixed task/contract text, explicit
+   application-asserted order, opaque aliases and fresh RGB pixel copies. EXIF,
+   Pillow info and filename attributes are removed. No sequence judgments,
+   captions, coordinates, IDs, URLs, attribution, rights or paths enter this boundary.
+4. `Qwen3VLAdapter` resolves the configured Hugging Face model ID/revision, verifies
+   dense `qwen3_vl` compatibility and loads processor/weights at the same commit.
+   `prepare_inputs()` applies its model-owned chat template, passes actual Pillow
+   images to the processor, verifies vision tensors/count, and moves inputs to the
+   selected device. The adapter owns no task instructions, metadata routing or output parsing.
+5. `generate()` runs a single `torch.inference_mode()` generation, trims input
+   tokens and returns raw response, vision grid/tensor shape, token counts and
+   synchronized duration. Model loading/download time is recorded separately.
+6. `vlm_harness.parse_response()` requires one strict JSON object; no Markdown
+   stripping, extraction, automatic retries or missing-field fabrication. It
+   rejects duplicate JSON keys, non-JSON constants, unknown keys/IDs, wrong types,
+   reversed/self transitions, missing evidence and incomplete adjacent coverage.
+   It retains parsed-but-invalid content, resolving reference fields only after
+   validation succeeds. Free text is never rewritten during alias resolution.
+7. `infer.run()` attaches trusted sequence, location and observation metadata,
+   effective config, model commit, independent harness hash/version, adapter
+   identity, dependency/backend details and exact model-visible message audit.
+   `save_result()` uses a UTC timestamp plus random suffix and atomic JSON write.
+   Different models/configurations and failed attempts do not overwrite each other.
+
+The current result envelope has `result_schema_version:2`,
+`generated_output_schema_version:1`, `metadata_mode` (`on|off`), `status` (`valid`, `invalid`,
+`runtime_error`), `validation`, `raw_response`, `parsed_output` (aliases) and
+`output` (canonical references, null unless valid). `image_ids` is the selected
+window; `sequence.image_ids` retains the full manifest sequence. `observations`
+contains unchanged selected manifest records, including `capture` precision,
+source/rights and relative `path`; resolve those paths relative to `manifest.path`
+under the data root. `location` and capture labels come from trusted metadata.
+The full selected observation records, full sequence and original location record
+(or null if absent) are preserved in both modes. `run()` constructs this envelope
+before generation and fills the response/validation afterward. `created_at` and
+inference durations are application runtime measurements, not capture timestamps.
+Future visualization/training preparation must check validation and human-review
+status before use; generated text cannot supply authoritative dates or places.
+Runtime generation exceptions save a failed envelope and stop the batch; model
+load/config/data errors fail before generation and report on stderr.
+
+## Configuration, Adapter and Harness Boundaries
+
+Configuration includes model ID/revision, adapter, backend/dtype, cache and offline
+mode, attention, image pixel limits, generation/sampling/KV cache/seed, data root,
+manifest, sequences/window, output, metadata mode and harness version. CLI exposes those settings.
+Automatic CUDA/MPS/CPU and dtype choices are resolved into stored effective config;
+explicit unavailable devices fail. Qwen3-VL uses its slow Pillow image processor
+(`use_fast=False`) to keep preprocessing explicit across backends. SDPA is default;
+eager attention is configurable. One complete model on one device; no offload,
+quantization, model-parallelism or unused family integrations.
+
+A different compatible dense Qwen3-VL checkpoint changes config, including a
+checkpoint-specific revision. Another family needs an adapter plus dispatch in the
+runner, not changes to task instructions, canonical messages or validation.
+The adapter has its own version. The harness has a semantic identifier and source
+content hash independent of checkpoint/runtime configuration. Any task change
+receives a new harness version; it does not require an output schema change.
+
+## Context Policy and Versioning (Episode 009)
+
+`metadata: "on"` is the central default; CLI `--metadata on|off` overrides it.
+The same single pipeline, output contract and adapter serve both modes. ON is a
+product-context choice for inference and future teacher supervision, pending an
+organized evaluation; no superiority claim follows from the functional checks.
+
+| Field | ON | OFF |
+| --- | --- | --- |
+| Ordered RGB pixels, opaque aliases, application-asserted order, task/contract | Included | Included |
+| capture.value, capture.precision, capture.uncertainty | Included via formatter | Excluded |
+| location.name | Included via formatter | Excluded |
+| Adjacent elapsed calendar days | Calculated for two day-precision dates | Excluded |
+| Alignment, alignment_basis, review_status, sequence notes, prior assessments/reference answers | Excluded | Excluded |
+| Image viewpoint/pair_suitability, source captions/title, coordinates | Excluded | Excluded |
+| Canonical/source IDs, filenames, paths, attribution, license/storage fields | Excluded | Excluded |
+
+`format_context(captures, location_name)` owns all formatting/calculation in the
+hashed harness file. Context uses location_name, captures[{image_id, capture_date,
+precision, uncertainty}] and elapsed_days[{from_image_id, to_image_id, days}].
+Missing values become `unknown`, while any available recorded precision is retained.
+Year/month strings are validated and displayed as recorded, with no invented exact
+dates. Differences use Python date subtraction only when both dates have day
+precision; otherwise days=`unavailable`. Same-date inputs yield 0; reversed dates
+yield signed negative gaps without silently reordering images. These are nominal
+calendar-date differences, not measured exposure intervals; source uncertainty is
+not removed. Malformed dates at declared day/month/year precision and unsupported
+precision values fail rather than get repaired. Unknown precision is preserved
+and never enables elapsed-day calculation.
+
+The prompt requires visual grounding, context used as supporting information,
+separation of observations from explanations, independent suitability, uncertainty
+and temporal-conflict reporting in existing uncertainties/pair_suitability fields.
+ON captions may use relevant context without repeating every field. OFF forbids
+invented dates/durations/location metadata. Pixel-supported landmark recognition
+and visible text reading remain permitted. Neither mode removes pixel overlays.
+Human review remains application-owned and authoritative for downstream acceptance;
+it is not supplied as a model judgment. There is no semantic-truth validator.
+
+Previous temporal-v1/v1.1/v1.2 excluded dates/location but supplied alignment and
+review enums. That controlled baseline aimed to reduce textual shortcuts; it is not a
+permanent product constraint. `temporal-v2` changes the input policy and task while
+keeping generated schema 1 and adapter qwen3_vl version 1. Envelope schema 2 adds
+explicit metadata_mode and generated_output_schema_version; effective_config also
+records metadata. Harness SHA-256 covers its instructions, mode-specific prompts,
+formatter, message construction and validation. Both modes share the same harness
+hash; their separately recorded mode and exact canonical message text identify the
+actual request. The image audit substitutes sizes for pixels; model-specific chat
+template rendering stays in the unchanged adapter. Old result files remain untouched.
+
+Hugging Face Transformers/PyTorch remains the core inference/training stack. vLLM
+serving/optimization is a later-stage activity. Future verified model families need
+an adapter, not a rewritten task. Chitrarth-1 is an unverified optional Indian-context
+teacher candidate; PROGRESS records documentation-only feasibility and blockers.
+Teacher selection is not final. Context-aware multimodal SFT is the primary
+candidate, with visual-only, visual-only→context-aware two-stage, and mixed-input
+SFT alternatives. Use the strongest verified teacher with relevant available
+context, subject to rights and supervision quality. Separate evaluation will later
+cover teacher selection, student pre/post comparisons and metadata ablations.
+No training, supervision generation or evaluation framework is implemented here.
+
+Only macOS arm64 MPS float16 SDPA and Qwen3-VL-4B-Instruct are model-tested here.
+CPU/CUDA selection paths are implemented but actual inference is unverified;
+longer windows are structurally tested only. README contains fresh installation,
+backend wheel choices, commands and memory limits; PROGRESS records actual attempts
+and known factual/uncertainty failures. No elastic collection, UI or training was
+added in Episodes 008–009.

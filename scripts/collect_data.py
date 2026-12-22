@@ -499,7 +499,8 @@ def manifest_for(images, campaign_id, previous, limits):
                 locations=list(locations.values()), images=images, sequences=sequences), warnings
 
 
-def validate_record(record):
+def validate_record(record, *, require_capture=True):
+    """Validate provenance; explicit sequence loading alone permits missing dates."""
     for field in ('id', 'source_id', 'location_id', 'rendition', 'source_page', 'metadata_url',
                   'download_url', 'creator', 'license', 'license_url', 'license_evidence_url'):
         require(bool(record.get(field)), f'Missing metadata: {field}')
@@ -507,7 +508,17 @@ def validate_record(record):
     safe_name(record['id'])
     safe_name(record['location_id'])
     require(allowed_url(record['download_url']) == record['source'], 'Image URL belongs to another provider')
-    capture_interval(record['capture'])
+    info = record.get('capture')
+    if require_capture:
+        require(isinstance(info, dict), 'Capture date is unknown')
+        capture_interval(info)
+    elif info is not None:
+        require(isinstance(info, dict), 'Invalid capture metadata')
+        value, precision = info.get('value'), info.get('precision')
+        require(value is None or isinstance(value, str), 'Invalid capture date')
+        require(precision in (None, '', 'unknown', 'day', 'month', 'year'), 'Invalid capture precision')
+        if value and value.strip() not in ('', 'unknown') and precision in ('day', 'month', 'year'):
+            capture_interval(info)
 
 
 def collect(config, data_root, client=None):
@@ -627,10 +638,10 @@ def load_observations(manifest_path, *, sequence_id=None, location_id=None):
         rows = sorted((r for r in images.values() if r['location_id'] == location_id), key=lambda r: capture_interval(r['capture'])[0])
         sequences = [s for s in sequences if s['location_id'] == location_id]
     location = next((x for x in data['locations'] if x['id'] == location_id), None)
-    require(location is not None and rows, 'Unknown/empty location')
+    require(rows and (location is not None or sequence_id is not None), 'Unknown/empty location')
     observations = []
     for row in rows:
-        validate_record(row)
+        validate_record(row, require_capture=sequence_id is None)
         filename, _ = validate_local(row, path.parent, path.parent.parent, data['image_limits'])
         with Image.open(filename) as image:
             rgb = image.convert('RGB')

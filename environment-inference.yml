@@ -1,0 +1,16 @@
+name: vlm-time-machine-inference
+channels:
+  - conda-forge
+  - nodefaults
+dependencies:
+  - python=3.12.12
+  - pip=25.3
+  - pillow=12.0.0
+  - pip:
+      - torch==2.9.1
+      - torchvision==0.24.1
+      - transformers==4.57.3
+      - huggingface-hub==0.36.0
+      - tokenizers==0.22.1
+      - safetensors==0.7.0
+      - numpy==2.3.5

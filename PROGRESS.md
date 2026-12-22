@@ -525,3 +525,513 @@ December 24 night milestone remains: usable private zero-shot prototype, valid
 teacher-generated training examples, actual multimodal LoRA parameter updates,
 saved/reloaded adapter and a small independent baseline comparison. This is a
 pipeline smoke test, not a claim of measurable model improvement.
+
+
+## Episode 008 - Portable VLM Inference and Explicit Harness
+
+Date: 2026-12-21
+Status: Implemented on dev; actual MPS pair inference executed. Changes await review.
+
+### Foundation and installation
+
+- Initial checkout was clean on dev at `632e8f3`, matching cached origin/dev;
+  no remote refresh, commit, push or merge. That commit contains the completed
+  Episode 007 milestone; earlier uncommitted-status notes are historical.
+- Re-read project/architecture/progress, collection plan/config and loader. Collector
+  implementation, pilot configuration and both data folders remain unchanged.
+- Verified Apple M4 Max, 64 GiB unified memory, macOS 26.6.2 arm64; about 28 GiB
+  free before installation. Existing standard Hugging Face caches held other Qwen
+  models, but no Qwen3-VL checkpoint. No alternate environment/weights were reused
+  as project prerequisites. The new checkpoint is cached once, outside Git.
+- Verified [official Qwen checkpoint](https://huggingface.co/Qwen/Qwen3-VL-4B-Instruct),
+  its [config](https://huggingface.co/Qwen/Qwen3-VL-4B-Instruct/blob/ebb281ec70b05090aa6165b016eac8ec08e71b17/config.json),
+  [Transformers 4.57.3 support](https://huggingface.co/docs/transformers/v4.57.3/en/model_doc/qwen3_vl)
+  and [PyTorch wheel pairing](https://pytorch.org/get-started/previous-versions/#v291).
+  Pinned Qwen/Qwen3-VL-4B-Instruct revision
+  `ebb281ec70b05090aa6165b016eac8ec08e71b17`; repository artifacts total approximately
+  8.887 GB, with two safetensors weight shards. No second model downloaded.
+- Fresh dedicated Conda `vlm-time-machine-inference`: Python 3.12.12, Pillow 12.0.0,
+  torch 2.9.1, torchvision 0.24.1, transformers 4.57.3, huggingface-hub 0.36.0,
+  tokenizers 0.22.1, safetensors 0.7.0, NumPy 2.3.5. `pip check` passed. Transitive
+  packages resolve at installation; direct/runtime pins are in the environment file.
+  Roughly 19 GiB free after environment and weights. No existing environment altered.
+
+### Implementation and decisions
+
+- Added configs/inference.json, environment-inference.yml, scripts/infer.py,
+  scripts/vlm_adapter.py, scripts/vlm_harness.py and tests/test_inference.py.
+  README/ARCHITECTURE/PROGRESS and ignored PROJECT.md updated.
+- Configurable checkpoint/revision, cache/offline mode, adapter, device/dtype,
+  attention, image limits, generation settings, manifest/window, output and harness.
+  Compatible dense Qwen3-VL checkpoints need config changes; other families need
+  another adapter. Only 4B tested; no finalized teacher/student selection.
+- Explicit model-independent harness owns fixed instructions, canonical pixel/text
+  messages, aliases and the original architecture schema-v1 contract. The adapter
+  owns model templates, processor/tensors, model loading and generation. Changing
+  model families must not silently change the task or its version.
+- Only chronological pixels, opaque aliases, alignment and human-review enums reach
+  the model. Strip Pillow metadata/EXIF/filenames. Do not pass location, capture
+  dates, source captions, canonical IDs, file paths, attribution or prior assessment
+  text. This reduces textual shortcuts; visible timestamps, credits and recognizable
+  landmarks remain in the photographs. Metadata-conditioned work is deferred.
+- Keep the full contract: persistent elements, endpoint-supported changes,
+  uncertainties, adjacent suitability and captions. Validation rejects malformed
+  JSON, unknown/duplicate keys, invalid references/types, missing evidence, reversed
+  transitions and overlong text. No extraction/repair, retry agent or filled defaults.
+- Results have unique timestamp/random filenames, raw/parsed output, explicit
+  status/errors, canonical resolved output only if valid, trusted image/location
+  metadata, alias mapping, model revision, independent harness hash/version, adapter
+  version, effective config, runtime/dependencies, actual vision tensor grids/token
+  counts and synchronized inference duration. No images duplicated into results.
+- One generation per selected window; the model is reused across requested
+  sequences. Contiguous 2–21-image windows are supported; only pairs model-tested.
+  Outputs stay below configurable data root. Runtime generation failures remain
+  saved and stop the batch; initialization failures report before a result exists.
+- Auto backend order CUDA → MPS → CPU. MPS auto dtype float16; CPU float32; CUDA
+  bfloat16 where supported, otherwise float16. Explicit overrides, SDPA/eager,
+  image pixel limits and KV cache settings available. No sharding, offload,
+  quantization, automatic OOM recovery or claim of CUDA/CPU model verification.
+
+### Actual attempts and harness changes
+
+All attempts used the same real adjacent pairs: Harvard March 15 → June 15, 2024;
+Grinnell September 27, 2016 → September 6, 2025; Eiffel July 26, 2010 → May 26, 2017.
+Those dates came only from the manifest. All sequences remain pending human review.
+MPS float16 SDPA, greedy decoding, seed 0, 65,536–262,144 pixels/image and 1,800
+maximum generated tokens. No MPS CPU fallback. The first model load took 393.56 s,
+including approximately six minutes downloading weights and one retried Hub
+metadata timeout. Generation timings exclude model load.
+
+- `temporal-v1`, aliases image_1/image_2: Harvard 26.22 s, invalid field
+  `to_image_2`; Grinnell 23.83 s valid; Eiffel 24.71 s valid. CLI exited 1 because
+  Harvard failed validation, and saved all three outputs.
+- `temporal-v1.1`: explicit reminder that field names are fixed and aliases are
+  values. Harvard 22.09 s repeated the key error; Grinnell 24.66 s valid; Eiffel
+  24.45 s malformed JSON (missing colon/value after `to_image_2`). This prompt
+  clarification did not resolve the problem. All attempts remain saved.
+- `temporal-v1.2`: use I01/I02/... aliases that do not resemble image-reference
+  field names, retaining the fixed-key reminder and unchanged schema. Alias
+  construction is shared by the harness and application mapping. This is a task
+  version change, independent of the adapter/checkpoint. No contract simplification
+  or post-hoc repair was made.
+
+### Final v1.2 results for manual inspection
+
+The final cached run exited 0: **three valid results**, model load 3.99 s. Harness
+source hash: `1919c142619c2d27b72797844ae3dffabd607337b7cfc5cfb1b7b59655448325`.
+These filenames identify actual executed, Git-ignored JSON envelopes, not
+illustrative fixtures. The historical files are no longer present locally at
+milestone closure; their recorded results are preserved below.
+
+| Pair | Generation | Tokens | Actual result |
+| --- | ---: | ---: | --- |
+| Harvard 2024-03-15 → 2024-06-15 | 23.98 s | 485 | `data/inference/20261221T212839445770Z-22af449d42ce.json` |
+| Grinnell 2016-09-27 → 2025-09-06 | 21.59 s | 503 | `data/inference/20261221T212901039025Z-b626b61391d1.json` |
+| Eiffel 2010-07-26 → 2017-05-26 | 24.64 s | 551 | `data/inference/20261221T212925681296Z-52f874e52675.json` |
+
+Actual generated captions, unchanged:
+
+- Harvard: “The hillside transforms from bare and gray to lush and green, indicating a seasonal shift.”
+- Grinnell: “The lake's surface becomes more textured with ice floes, and a small pool of water appears in the lower right.”
+- Eiffel: “From a cloudy, monochrome scene to a bright, colorful daytime view.”
+
+All nine attempts remain under data/inference/: six structurally valid and three
+invalid across three harness revisions. None was repaired or overwritten. This is
+functional troubleshooting on three pairs, not an accuracy benchmark or evidence
+of general JSON reliability. The final run consumed two actual image grids per
+pair: Harvard/Grinnell `[1,26,36]` each, Eiffel `[1,38,26]` each. Prompt tokens were
+966/966/992; no final response reached the 1,800-token limit.
+
+Final output caveats: Harvard correctly identifies foliage change but refers to
+camera temperature/exposure visible in the photographic overlay and says the time
+of year is unstated despite a visible timestamp. Grinnell still mislabels the rock
+wall as a glacier terminus; “no visible ice floes” in the earlier lake is too strong
+(a small bright floating feature is visible), and “has formed” overstates what a
+newly visible pool proves. Eiffel now rates suitability limited and notices the
+monochrome/color difference, but its reason asserts a season difference while
+its uncertainty says season is indiscernible; viewpoint limitations remain weak.
+It also continues naming the landmark. These outputs need human review before
+supervision or factual product presentation; their trusted timing/provenance and
+image references are usable without accepting every generated claim.
+
+### Validation and limitations
+
+- Nineteen offline tests pass: original eleven collector tests plus eight inference
+  tests covering override/path validation, device decisions, metadata isolation,
+  actual pixel preservation, strict output rejection/reference resolution, longer
+  transition coverage, adapter processor boundary and valid/invalid/runtime-error
+  result storage without overwrites. Tests do not download a model or need samples.
+  An initial test assertion was corrected to resolve macOS /tmp → /private/tmp.
+- Final integrity audit loaded all 24 observations across eight sequences without
+  errors. Reparsed all nine saved responses, checked canonical outputs/status,
+  confirmed the unchanged manifest hash and exact selected trusted metadata,
+  matched current-harness messages/hash, and checked image grids and prohibited
+  metadata absence. Original eleven tests also passed in the collection environment.
+  CLI help, local documentation links, Git ignore rules and git diff --check passed.
+  Final Git state: three tracked docs modified, six inference files untracked;
+  PROJECT.md/results ignored. HEAD remains 632e8f3 on dev; no publication actions.
+- Actual processor outputs contain vision tensors and one image grid per input;
+  all output image references are validated and resolved to manifest IDs. Message
+  audits retain exact allowed text/order and image dimensions; no prohibited
+  metadata is passed in the prompt or pixel-object metadata.
+- Structural validity is not visual truth. Inspecting the first attempts against
+  the actual photographs found a Grinnell rock wall incorrectly called a glacier
+  terminus, an unsupported claim of measurable change, and insufficient attention
+  to lighting/season confounds. A new visible pool does not establish its formation
+  date. Eiffel's first valid output rated comparison good despite substantially
+  different viewpoint/framing and monochrome versus color rendition, and named
+  the recognizable landmark despite the instruction to avoid place names.
+  These are recorded failures, not corrected source data or accepted supervision.
+- Only macOS MPS float16 SDPA and this checkpoint are verified. CPU/CUDA, other
+  dtypes/checkpoints and real longer-sequence generation are unverified. Low pixel
+  limits can hide details. Greedy/seeded execution is not a cross-backend identity
+  guarantee. The environment is not a fully locked transitive dependency graph.
+- No elastic collection, visualization, large-scale supervision, SFT, formal
+  evaluation, extra model integration or agent orchestration was implemented.
+
+### Reproduction and next steps
+
+Fresh install and activation (already installed locally):
+
+```sh
+conda env create -f environment-inference.yml
+conda activate vlm-time-machine-inference
+python scripts/infer.py --config configs/inference.json
+python scripts/infer.py --local-files-only
+python scripts/infer.py --inspect-inputs
+python -m unittest discover -s tests -v
+```
+
+README describes CPU/CUDA wheel choices, explicit device/dtype/model overrides,
+cache/data relocation and longer windows. Preserve the entire data root and shared
+model cache when moving machines; no machine-specific paths are required in code.
+
+Next: manually inspect the saved valid JSON beside the source pairs, retaining
+invalid attempts and pending review. Review this dev diff before Git publication.
+Then extend the existing collector with bounded elastic discovery as previously
+planned, before a larger supervision campaign. Establish separate location-held-out
+model evaluation in its own episode, decide teacher/student checkpoints, review
+rights, generate supervised examples and perform actual smaller-model multimodal
+LoRA updates with save/reload and an independent baseline comparison. Keep the
+December 24 night private prototype/post-training deadline; do not claim model
+improvement from this functional validation.
+
+
+## Episode 009 - Configurable Context and Architectural Decision
+
+Date: 2026-12-21 (local; saved runs use December 22 UTC)
+Status: Implementation, paired ON/OFF checks and independent user verification complete
+on dev; milestone closure recorded below. Earlier uncommitted-status notes are historical.
+
+### Decision and continuity
+
+- Started from the Episode 008 uncommitted dev work at HEAD 632e8f3. Reviewed actual
+  runner, loader, adapter, harness, schema and all four continuity documents. Kept
+  one pipeline: collect_data loads; infer configures/selects/routes/stores;
+  vlm_harness owns the model-independent task/messages/validation; vlm_adapter owns
+  model-specific preprocessing/tensors/generation. No duplicate implementation.
+- Previous temporal-v1.2 supplied chronological pixels, I01/I02 aliases, alignment
+  and human-review enums, while withholding dates/location and descriptive metadata.
+  That was a controlled visual-reasoning baseline, not an enduring product rule.
+  Temporal exploration and future teacher supervision should be able to use relevant
+  known context without replacing visual evidence. Withholding it permanently
+  would unnecessarily constrain the intended contextual task.
+- Add `metadata: "on"` to central config, with CLI `--metadata on|off`. **ON is the
+  product default and intended future supervision default by design rationale,
+  not demonstrated empirical superiority.** These six pair runs are smoke checks,
+  not a benchmark, teacher ranking or metadata-ablation conclusion.
+  OFF remains available for controlled comparisons in the separate future evaluation phase.
+- Keep Hugging Face Transformers/PyTorch for core inference and future training.
+  Advanced serving/inference optimization with vLLM is later-stage work. Neither
+  vLLM nor Ollama was introduced; no dependency changes were needed.
+
+### Exact input policy and missing-data contract
+
+- Both modes: ordered RGB pixels, opaque I01/I02/... aliases, fixed task and JSON
+  output contract. Explicitly tell the model that the application supplies
+  chronological order; it need not independently infer the order.
+- ON additionally receives capture.value, capture.precision, capture.uncertainty,
+  location.name and deterministic adjacent elapsed days. The runner projects only
+  those allowed source fields; the harness centrally formats them as location_name,
+  captures[{image_id, capture_date, precision, uncertainty}] and
+  elapsed_days[{from_image_id, to_image_id, days}].
+- Missing capture date/location name is `unknown`. Missing precision/qualifier also
+  becomes `unknown`; available source precision and uncertainty text are preserved.
+  Year/month values remain year/month values without fabricated exact dates. Only
+  two day-precision values permit a signed calendar-date difference; otherwise
+  days=`unavailable`. Leap days, zero days and reversed dates are deterministic.
+  Negative differences expose conflicting context without reordering the images.
+  Day differences are nominal calendar differences, not exact exposure durations;
+  the source uncertainty still applies. Malformed dates at declared day/month/year
+  precision fail explicitly; unknown precision never enables elapsed-day calculation.
+- OFF passes no contextual manifest fields. Neither mode passes prior alignment,
+  human-review status, prior change/suitability assessments, reference answers, image viewpoint,
+  source captions/title, coordinates, attribution/licensing or storage information.
+  Canonical IDs and filenames stay outside messages. Fresh RGB images strip EXIF,
+  Pillow info and filename attributes. OFF cannot remove dates, signs, landmarks
+  or other information already visible in photograph pixels.
+- Preserve all original selected observation records, sequence and location metadata
+  in the result envelope, independent of mode. A missing location record remains
+  null there. Explicit sequence loading accepts missing capture dates/location
+  records while retaining source order and integrity checks; collector known-date
+  requirements and location-based sorting remain unchanged.
+- New task instructions require image-grounded observations, context as support,
+  distinction between observations and explanations, independent comparison
+  suitability, uncertainty and temporal-inconsistency reporting. Calendar/location
+  alone cannot establish physical, seasonal or causal changes. ON captions use
+  relevant context without forced repetition. OFF must not invent dates/durations/
+  location metadata; visually supported landmark recognition and text reading are
+  permitted. Existing uncertainties and pair_suitability cover these concerns.
+
+### Files, methods and provenance
+
+- configs/inference.json: metadata default ON; harness temporal-v2. Model, revision,
+  device/dtype, image limits and generation settings otherwise unchanged.
+- scripts/collect_data.py: validate_record gains require_capture (default true);
+  load_observations permits missing dates/location records for explicit sequences.
+  No collection discovery/storage/manifest changes.
+- scripts/infer.py: read_config adds metadata CLI/validation; prepare_request
+  projects allowed contextual fields only in ON mode; run records mode and schema
+  provenance. Selection, adapter calls, raw response retention and unique storage
+  remain the same. Metadata is never routed through adapter configuration logic.
+- scripts/vlm_harness.py: new SYSTEM and MODE_INSTRUCTIONS, centralized
+  format_context, revised build_messages and OUTPUT_SCHEMA_VERSION constant.
+  Original generated output contract/validation remain schema 1; no redundant
+  output fields. Prior alignment/review input arguments are removed.
+- Result envelope schema **2** adds generated_output_schema_version=1 and explicit
+  metadata_mode, also present as effective_config.metadata. Harness **temporal-v2**
+  source hash covers task/contract, both mode instructions, formatting, construction
+  and validator. Hash: 8eface2d9f7ff38f4b7d833ace0a74dee4b768331a6dcc815ee2fe346610f975.
+  Both modes share that hash; saved mode and exact canonical model-visible text
+  distinguish requests. The audit retains image order/dimensions, not duplicated
+  pixels. Adapter remains qwen3_vl **1**, byte-for-byte unchanged. Model remains
+  Qwen/Qwen3-VL-4B-Instruct at ebb281ec70b05090aa6165b016eac8ec08e71b17.
+- Old result envelopes are never rewritten. No repair, forced missing-field defaults,
+  automatic prompt retry, new adapter or additional model was introduced.
+- tests/test_inference.py: new configuration, centralized context, actual adapter
+  message-boundary and missing-context loader checks; existing storage tests also
+  confirm original metadata/provenance preservation in both modes. README,
+  ARCHITECTURE and ignored PROJECT.md updated to the actual implementation.
+
+### Automated and input inspection checks
+
+- Existing 19 tests passed before changes. Current suite has **23 passing tests**,
+  including the original eleven collector tests. New/updated checks cover ON
+  default and config/CLI override, invalid mode, day/month/year/unknown precision,
+  missing dates/name/location record, leap-day/zero/negative differences, malformed
+  dates, no fabricated exact dates, source qualifier preservation and opaque aliases.
+- Exclusion tests inspect the actual messages handed to the adapter's processor and
+  the image objects it receives, not only message_record output. Fixtures contain
+  Harvard dates/name, 42.5378/-72.1715 coordinates, canonical source IDs, filenames,
+  EXIF/Pillow metadata, captions, prior alignment/review/suitability and attribution.
+  OFF excludes contextual values; both modes exclude judgments and forbidden fields.
+  Changing prior judgments does not change either mode's model-bound text. Pixel
+  bytes survive while EXIF/info/filename attributes do not.
+- Actual --inspect-inputs completed for all three pairs in both modes. ON includes
+  Harvard 2024-03-15→2024-06-15 (92 days), Grinnell 2016-09-27→2025-09-06 (3266 days),
+  Eiffel 2010-07-26→2017-05-26 (2496 days), all at recorded day precision with source
+  uncertainty qualifiers and location names. OFF includes order/aliases and no
+  contextual block. No prior alignment or review fields appear in either mode.
+
+### Actual ON/OFF inference and side-by-side inspection
+
+The following records describe the episode runs. These six historical JSON files
+are no longer present locally at closure; the later user-run files are linked below.
+
+Ran the same first adjacent pairs from Episode 008 once per mode, using only the
+cached Qwen checkpoint (`--local-files-only`). Both commands exited 0. All six
+responses parsed and passed the unchanged generated schema/reference rules. No
+response was repaired or rerun to select a better answer. MPS float16 SDPA, seed 0,
+greedy decoding, max_new_tokens=1800 and image pixel limits 65,536–262,144 were held
+constant. Temperature/top_p remain in config but are disabled for greedy generation.
+
+| Pair | ON result / seconds | OFF result / seconds |
+| --- | --- | --- |
+| Harvard | `data/inference/20261222T042323221756Z-e088a02c3958.json`, 45.98 s | `data/inference/20261222T042532453956Z-7970ccaa0a46.json`, 26.98 s |
+| Grinnell | `data/inference/20261222T042355996083Z-d0a3333430b1.json`, 32.77 s | `data/inference/20261222T042558306210Z-ccee5c9899ce.json`, 25.85 s |
+| Eiffel | `data/inference/20261222T042433386910Z-e4563f183d49.json`, 37.39 s | `data/inference/20261222T042633713592Z-c0b039dbc8ca.json`, 35.41 s |
+
+Model load was 8.32 s ON / 5.83 s OFF, separate from generation. Generated token
+counts were ON 459/331/364 and OFF 297/290/383. No response hit its token limit;
+vision tensors contained two grids per request. These are single-run observations,
+not controlled performance measurements or evidence that metadata changes speed.
+
+Representative actual ON input (Harvard): location_name=`EMS Tower, Harvard Forest,
+Petersham, Massachusetts`; I01=`2024-03-15`, I02=`2024-06-15`, both precision=`day`;
+elapsed_days=92. Both records retain the exact qualifier: “Overlay differs from
+filename by 1 second (2008/2016) or 32–33 seconds (2024/2026). Do not treat as
+calibrated sub-minute capture time.” OFF supplies the same pixels and aliases with
+“The application supplies these observations in chronological order: I01, I02”
+and no contextual block. Exact full text is retained in each result's
+model_visible_messages; this audit does not substitute a separately invented prompt.
+
+Actual generated captions, unchanged:
+
+| Pair | ON | OFF |
+| --- | --- | --- |
+| Harvard | The forest transitions from bare in early spring to lush green in late spring. | The hillside changes from bare, misty trees to dense, green foliage under a brighter sky. |
+| Grinnell | Snow patches appear diminished, suggesting glacial retreat over 3266 days. | The lake and surrounding terrain appear slightly altered in snow coverage and lighting, suggesting a change in time of day or season. |
+| Eiffel | From a black-and-white view with overcast skies to a color view under clear blue sky. | A black and white view of the Eiffel Tower with trees and people, transitioning to a color view with a clear blue sky and different tree foliage. |
+
+Functional review, against the actual photographs:
+
+- Harvard ON describes increased foliage with endpoint evidence and suitability
+  good. Its spring labels use contextual interpretation (season boundaries depend
+  on convention), not an exact date assertion. The camera temperature/exposure
+  remark is supported by visible image overlays; those fields were not injected
+  as manifest text. OFF's caption describes the foliage change but changes=[] and
+  uncertainties=[] omit supporting change records. Both are structurally valid.
+- Grinnell ON marks suitability limited and says there is insufficient evidence
+  to confirm/deny snow/lake change, yet its caption suggests glacial retreat.
+  This is a substantive internal contradiction/unsupported interpretation. The
+  number 3266 itself is the correct supplied calendar gap; a correct duration does
+  not justify retreat attribution. It also calls the rocky cliff a glacier face.
+- Grinnell OFF says lighting/composition are consistent despite obvious shadow/haze
+  differences, marks suitability good, and leaves changes/uncertainties empty while
+  its caption suggests time-of-day or seasonal change. That explanation is not
+  established by the images. These failures are retained, not corrected claims.
+- Eiffel ON marks limited and discusses rendition/foreground overlap, but attributes
+  differences partly to seasonal variation without establishing it visually.
+  OFF marks unsuitable and reports composition/lighting uncertainty. Its reason
+  denies comparison of persistent elements despite listing the tower as persistent,
+  and its caption describes the views instead of explaining the unsuitable-pair
+  limitation requested by the prompt. Structural validation cannot enforce these
+  semantic requirements. Naming Eiffel in OFF is legitimate visual recognition,
+  not evidence of metadata leakage.
+- OFF generated no explicit capture dates, elapsed day counts or unsupported place
+  metadata in these three runs. ON did not invent additional exact dates/durations;
+  its one numerical elapsed-time claim matched supplied context. No requirement to
+  repeat every supplied field was applied. No formal accuracy comparison or claim
+  that ON or OFF is better follows from these observations.
+
+Final integrity/provenance checks: all six saved responses were reparsed; canonical
+reference mapping, original observations/sequence/location, effective mode, schema
+versions, current harness hash, adapter identity, model revision, manifest hash,
+vision tensor count and exact recorded canonical messages matched the current
+request preparation. All 24 observations/eight sequences still pass loader checks.
+A before/after SHA-256 inventory verified all 52 pre-existing data/result and
+adapter/environment/pilot-config files unchanged, including all nine prior inference
+results. Only six new ignored result files were added. Temporary inspection files
+were removed. Dependencies and the Qwen adapter were unchanged.
+
+Limitations: these are six functional pair checks, not statistical evaluation;
+strict schema validity does not prove grounding or instruction adherence. Unknown/
+partial-date and missing-location behavior is tested with synthetic fixtures, not
+extra model runs. CPU/CUDA, other dtypes/checkpoints and real longer sequences remain
+unverified. There is no blocker to the implemented metadata controls or cached MPS
+workflow; generated claims still need review. Teacher integration and formal model
+comparisons remain separate work.
+
+### Chitrarth-1: documentation-only feasibility
+
+Chitrarth-1 remains an **optional, unverified Indian-context teacher candidate**.
+The official checkpoint is named [krutrim-ai-labs/Chitrarth](https://huggingface.co/krutrim-ai-labs/Chitrarth),
+with [repository](https://github.com/ola-krutrim/Chitrarth). No assumed quality
+advantage, no installation, weight download, remote-code execution or adapter.
+
+- Accessibility: public Hugging Face metadata reports private=false, gated=false;
+  four safetensors shards total **15,601,584,144 bytes (~15.60 GB)**. Metadata revision
+  checked: 5457ead4c1c0e3ae5bca67bb5d1d114c318762af; GitHub master was
+  02424f90906af970bd9a77eadfad6b961ee79c54. Public listing was verified, not an actual
+  weight transfer. It is an approximately 8B model advertised for ten Indic languages
+  and English; that scope is a reason to investigate, not evidence for our task.
+- License: the model card points to the [Krutrim Community License v1.0](https://huggingface.co/krutrim-ai-labs/Chitrarth/blob/5457ead4c1c0e3ae5bca67bb5d1d114c318762af/LICENSE).
+  It has attribution, research/noncommercial, distribution, commercial-use and
+  derivative-model conditions; it is not an unrestricted Apache/MIT grant. Its
+  commercial-use definition references over one million monthly active users, and
+  separate clauses impose additional restrictions. Teacher-output reuse and any
+  intended deployment need rights review against the full terms, not approval
+  inferred from public weight access. No licensing clearance is claimed here.
+- Native multi-image: [official inference.py](https://github.com/ola-krutrim/Chitrarth/blob/02424f90906af970bd9a77eadfad6b961ee79c54/chitrarth/inference.py)
+  takes one image_file and inserts one image token. The lower-level
+  [multimodal implementation](https://github.com/ola-krutrim/Chitrarth/blob/02424f90906af970bd9a77eadfad6b961ee79c54/chitrarth/model/chitrarth_arch.py)
+  handles image lists/5D tensors and multiple image-token positions, but a supported
+  native multi-image inference path, correct alias association and temporal quality
+  are **not established** by a documented example or runtime test.
+- HF/PyTorch: custom ChitrarthForCausalLM and MPT code use Transformers/PyTorch;
+  they are not compatible with our Qwen adapter. The [requirements](https://github.com/ola-krutrim/Chitrarth/blob/02424f90906af970bd9a77eadfad6b961ee79c54/requirements.txt)
+  specify torch 2.5.1, transformers 4.37.0, flash_attn 2.5.8, accelerate 0.21.0,
+  bitsandbytes 0.45.1, deepspeed 0.9.5, peft 0.4.0, sentencepiece 0.1.99,
+  NumPy 1.26.0 and other packages. The README suggests Python 3.10. Current project
+  environment compatibility is unverified and those pins differ substantially.
+- Custom/remote code: the [official loader](https://github.com/ola-krutrim/Chitrarth/blob/02424f90906af970bd9a77eadfad6b961ee79c54/chitrarth/model/builder.py)
+  directly imports repository custom classes; its main Chitrarth path does not set
+  trust_remote_code. Hub config advertises custom auto_map entries, including
+  modeling_mpt.py absent from the inspected checkpoint file listing. Native
+  AutoModel loading or simply enabling trust_remote_code is therefore not verified.
+  A future integration would require a separate adapter and reviewed/pinned custom
+  code, without changing the task harness.
+- Storage/runtime: allow the 15.60 GB checkpoint plus the external
+  google/siglip-so400m-patch14-384 vision checkpoint loaded by the
+  [vision loader](https://github.com/ola-krutrim/Chitrarth/blob/02424f90906af970bd9a77eadfad6b961ee79c54/chitrarth/model/multimodal_encoder/siglip_encoder.py),
+  environment and caches. Sixteen-bit parameter memory alone is roughly 16 GB,
+  before vision weights, activations and KV cache. Actual peak RAM/VRAM and latency
+  are unmeasured. Official inference hardcodes .cuda()/half(); config selects flash
+  attention and a 4096-token context. CPU/MPS portability, our dependency versions
+  and fit/performance on this Mac are unverified; do not assume native compatibility.
+
+### Future training decision (not implemented)
+
+1. **Context-aware multimodal SFT** is the primary candidate: image pixels plus
+   relevant known date/location context, paired with reviewed supervision.
+2. **Visual-only multimodal SFT** uses pixels and asserted order without contextual
+   manifest metadata.
+3. **Two-stage SFT** starts visual-only and then trains with context.
+4. **Mixed-input SFT** includes both metadata modes.
+
+Final strategy and teacher selection remain open. Future supervision should use
+the strongest verified teacher and relevant available context, subject to data
+rights and supervision-quality checks. A separate organized evaluation framework
+will support teacher selection, student before/after comparisons and metadata
+ablations. No training/data generation, DPO/PPO, formal evaluation, UI, expanded
+collection or serving stack was implemented in this milestone.
+
+### Independent manual verification
+
+Use the existing environment/cache; no new checkpoint is needed:
+
+```sh
+conda activate vlm-time-machine-inference
+python -m unittest discover -s tests -v
+python scripts/infer.py --metadata on --inspect-inputs
+python scripts/infer.py --metadata off --inspect-inputs
+python scripts/infer.py --metadata on --local-files-only
+python scripts/infer.py --metadata off --local-files-only
+```
+
+The default sequence list selects the same first adjacent Harvard/Grinnell/Eiffel
+pairs. Add --sequence phenocam-harvard-2024 for a single pair. Reruns create new
+files; inspect status/validation, raw_response, parsed_output/output and recorded
+mode/context/provenance. The user will push the reviewed milestone commit; no merge
+is part of this closure.
+
+### Independent user verification and milestone closure
+
+The user personally inspected inputs and ran the Harvard Forest pair in both modes.
+The saved [ON result](data/inference/20261222T043618296814Z-00dcc498125b.json) and
+[OFF result](data/inference/20261222T043707046577Z-e1ae4c05a7d8.json) confirm these metrics:
+
+| Metric | Metadata ON | Metadata OFF |
+| --- | --- | --- |
+| JSON validity | Valid | Valid |
+| Inference time | 43.57 s | 26.33 s |
+| Persistent elements | 1 | 1 |
+| Changes | 1 | 0 |
+| Uncertainties | 1 | 0 |
+| Pair suitability | Good | Good |
+
+ON returned a more complete structured response for this example. OFF described
+foliage change in its caption but returned an empty changes array. These are
+independent functional checks, not evidence of general accuracy improvement or
+controlled speed comparisons. Existing factual and uncertainty limitations remain.
+
+Closure reran all **23 automated tests** (11 collection, 12 inference): passed.
+No additional inference was needed. Local documentation links and whitespace checks
+passed after historical result links were converted to recorded filenames. Only the
+two user-run JSON files remain locally; closure preserved all existing data and
+results. Data/results, IDE files, Python caches and PROJECT.md remain ignored;
+model weights/cache are outside the repository, and no credentials are tracked.
+Documentation now includes the actual workflow
+and preserves the existing decisions and history. Episodes 008–009 are closed with
+a reviewed commit on dev; pushing remains the user's responsibility. No new
+functionality, dependencies, collection, evaluation framework or training was added.
