@@ -1,0 +1,203 @@
+"""Synthetic approvals only: exact saved messages, image integrity and split gates."""
+import copy
+import io
+import json
+import shutil
+import tempfile
+import unittest
+from pathlib import Path
+from unittest.mock import patch
+from contextlib import redirect_stdout
+from types import SimpleNamespace
+
+from PIL import Image
+from scripts import collect_data as c, infer, vlm_harness as h, convert_sft as sft
+
+
+class ConversionTests(unittest.TestCase):
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temp.cleanup)
+        self.root = Path(self.temp.name)
+        self.manifest_path = self.root / 'collected/manifest.json'
+        self.manifest_path.parent.mkdir()
+        source = json.loads(Path('configs/collection_pilot.json').read_text())['sources'][0]
+        self.limits = dict(max_image_bytes=4096, max_pixels=1024, min_short_edge=8)
+        rows = []
+        for i, day in enumerate(('2024-03-15', '2024-06-15')):
+            filename = f'harvard_{day.replace("-", "_")}_120000.jpg'
+            path = self.manifest_path.parent / filename
+            Image.new('RGB', (16, 16), (i * 100, 80, 10)).save(path)
+            row = c.base_record(source, day, filename, 'https://phenocam.nau.edu/example.jpg',
+                                c.capture(day, day, source['discovery_url']), 'Fixture creator',
+                                'Fixture attribution', 'CC BY 4.0', 'https://creativecommons.org/licenses/by/4.0/',
+                                source['license_evidence_url'])
+            row.update(c.inspect_image(path.read_bytes(), self.limits), path=filename, retrieved_at='2026-01-01')
+            row.pop('extension')
+            rows.append(row)
+        self.manifest, _ = c.manifest_for(rows, 'synthetic', {}, self.limits)
+        c.atomic_json(self.manifest_path, self.manifest)
+        self.split_path = self.root / 'splits.json'
+        self.split = dict(schema_version=1, locations={'phenocam:harvard': dict(physical_location_id='harvard-forest', split='train'),
+                           'other:harvard-view': dict(physical_location_id='harvard-forest', split='train')})
+        c.atomic_json(self.split_path, self.split)
+        self.review_path = self.root / 'review.json'
+
+    def example(self, mode='on'):
+        output = dict(schema_version=1, image_ids=['I01', 'I02'], persistent_elements=[], changes=[], uncertainties=[],
+                      pair_suitability=[dict(from_image_id='I01', to_image_id='I02', status='good', reason='Shared view.')],
+                      transition_captions=[dict(from_image_id='I01', to_image_id='I02', text='A shared view.')])
+        raw = json.dumps(output, indent=2, ensure_ascii=False)
+        class Adapter:
+            identifier, version, device, dtype, revision = 'fixture', '1', 'cpu', 'float32', 'fixture-revision'
+            torch = SimpleNamespace(version=SimpleNamespace(cuda=None))
+            def __init__(self, config): pass
+            def generate(self, messages): return raw, {'inference_seconds': 0.01}
+        config, _ = infer.read_config(['--data-root', str(self.root), '--sequence', 'phenocam-harvard-2024', '--metadata', mode])
+        with patch.object(infer.importlib.metadata, 'version', return_value='fixture'), redirect_stdout(io.StringIO()):
+            self.assertEqual(infer.run(config, adapter_factory=Adapter), 0)
+        self.result_path = sorted((self.root / 'inference').glob('*.json'))[-1]
+        self.result = json.loads(self.result_path.read_text())
+        # Approval is a separate synthetic review; accepted text need not equal raw text.
+        output['transition_captions'][0]['text'] = 'Reviewed visual evidence — no claim of change.'
+        accepted = json.dumps(output, ensure_ascii=False, indent=4) + '\n'
+        self.review = dict(schema_version=1, status='approved', reviewer='Synthetic fixture reviewer',
+                           reviewed_at='2026-12-21T00:00:00Z', source_result_sha256=c.digest(self.result_path.read_bytes()),
+                           accepted_response=accepted)
+        c.atomic_json(self.review_path, self.review)
+        for row in self.manifest['images']:
+            row['training_status'] = 'approved'
+            row['training_review'] = dict(status='approved', reviewer='Synthetic rights reviewer', reviewed_at='2026-12-21T00:00:00Z',
+                                          evidence='Synthetic test image created in this fixture.')
+        c.atomic_json(self.manifest_path, self.manifest)
+        return sft.convert(self.result_path, self.review_path, self.split_path, self.root)
+
+    def convert(self):
+        return sft.convert(self.result_path, self.review_path, self.split_path, self.root)
+
+    def test_historical_migration_resolution_and_prompt_parity(self):
+        from scripts.migrate_collection import migrate
+        self.manifest.pop('storage_version', None)
+        c.atomic_json(self.manifest_path, self.manifest)
+        original_example = self.example('on')
+        original_result = self.result_path.read_bytes()
+        migrate(self.root, apply=True, retire=True)
+        self.assertEqual(self.result_path.read_bytes(), original_result)
+        converted = self.convert()
+        self.assertEqual(converted['messages'][0], original_example['messages'][0])
+        for old, new in zip(original_example['messages'][1]['content'], converted['messages'][1]['content']):
+            if old['type'] == 'text': self.assertEqual(old, new)
+            else: self.assertTrue(new['path'].startswith('collected/images/'))
+        self.assertEqual(converted['messages'][-1], original_example['messages'][-1])
+        moved = self.root / 'relocated'
+        moved.mkdir()
+        for name in ('collected', 'inference'):
+            shutil.move(self.root / name, moved / name)
+        result_path = moved / 'inference' / self.result_path.name
+        after_move = sft.convert(result_path, self.review_path, self.split_path, moved)
+        self.assertEqual(after_move['messages'], converted['messages'])
+        manifest_path = moved / 'collected/manifest.json'
+        registry = json.loads(manifest_path.read_text())
+        registry['images'][0]['training_status'] = 'hold'
+        c.atomic_json(manifest_path, registry)
+        with self.assertRaisesRegex(ValueError, 'not approved'):
+            sft.convert(result_path, self.review_path, self.split_path, moved)
+
+    def test_exact_prompt_parity_both_modes_and_accepted_alias_response(self):
+        for mode in ('on', 'off'):
+            # Each synthetic inference run starts from unapproved collection records.
+            for row in self.manifest['images']:
+                row['training_status'] = 'hold'
+                row.pop('training_review', None)
+            c.atomic_json(self.manifest_path, self.manifest)
+            example = self.example(mode)
+            restored = copy.deepcopy(example['messages'][:-1])
+            for message in restored:
+                for block in message['content']:
+                    if block['type'] == 'image':
+                        path = self.root / block['path']
+                        with Image.open(path) as image:
+                            block.clear()
+                            block.update(type='image', size=list(image.size))
+            self.assertEqual(restored, self.result['model_visible_messages'])
+            self.assertEqual(example['messages'][0]['content'][0]['text'], h.SYSTEM)
+            self.assertEqual(example['messages'][-1]['content'][0]['text'], self.review['accepted_response'])
+            self.assertNotEqual(example['messages'][-1]['content'][0]['text'], self.result['raw_response'])
+            self.assertEqual(example['metadata_mode'], mode)
+            self.assertEqual([x['alias'] for x in example['images']], ['I01', 'I02'])
+            self.assertEqual(example['alias_map'], self.result['alias_map'])
+            self.assertTrue(h.parse_response(example['messages'][-1]['content'][0]['text'], example['alias_map'])['valid'])
+            text = example['messages'][1]['content'][0]['text']
+            self.assertEqual('Application-supplied context:' in text, mode == 'on')
+            self.assertEqual([b['text'] for b in example['messages'][1]['content'] if b['type']=='text'][1:], ['I01', 'I02'])
+
+    def test_approval_and_invalid_response_rejections(self):
+        self.example()
+        for change in (dict(status='pending'), dict(reviewer=''), dict(source_result_sha256='wrong'),
+                       dict(accepted_response='{}'), dict(accepted_response=json.dumps(self.result['output']))):
+            with self.subTest(change=change):
+                c.atomic_json(self.review_path, dict(self.review, **change))
+                with self.assertRaises(ValueError): self.convert()
+        c.atomic_json(self.review_path, self.review)
+        self.manifest['images'][0]['training_status'] = 'hold'
+        c.atomic_json(self.manifest_path, self.manifest)
+        with self.assertRaises(ValueError): self.convert()
+        self.manifest['images'][0]['training_status'] = 'approved'
+        self.manifest['images'][0]['training_review']['evidence'] = ''
+        c.atomic_json(self.manifest_path, self.manifest)
+        with self.assertRaises(ValueError): self.convert()
+
+    def test_tampered_messages_references_and_result(self):
+        self.example()
+        original = copy.deepcopy(self.result)
+        for mutate in (lambda r: r['model_visible_messages'][0]['content'][0].update(text='Simplified task'),
+                       lambda r: r['image_ids'].reverse(), lambda r: r.update(status='invalid'),
+                       lambda r: r['alias_map'].update(I01='missing'),
+                       lambda r: r['model_visible_messages'][1]['content'].reverse(),
+                       lambda r: r['harness'].update(sha256='wrong')):
+            changed = copy.deepcopy(original)
+            mutate(changed)
+            c.atomic_json(self.result_path, changed)
+            review = dict(self.review, source_result_sha256=c.digest(self.result_path.read_bytes()))
+            c.atomic_json(self.review_path, review)
+            with self.assertRaises(ValueError): self.convert()
+
+    def test_integrity_paths_and_location_separation(self):
+        self.example()
+        for split in ('validation', 'test'):
+            changed = copy.deepcopy(self.split)
+            changed['locations']['other:harvard-view']['split'] = split
+            c.atomic_json(self.split_path, changed)
+            with self.assertRaises(ValueError): self.convert()
+        c.atomic_json(self.split_path, dict(schema_version=1, locations={}))
+        with self.assertRaises(ValueError): self.convert()
+        c.atomic_json(self.split_path, self.split)
+        image = self.manifest_path.parent / self.manifest['images'][0]['path']
+        original = image.read_bytes()
+        image.write_bytes(b'broken')
+        with self.assertRaises(ValueError): self.convert()
+        image.write_bytes(original)
+        self.manifest['images'][0]['path'] = '../../escape.jpg'
+        c.atomic_json(self.manifest_path, self.manifest)
+        with self.assertRaises(ValueError): self.convert()
+
+    def test_portable_jsonl_and_no_overwrite(self):
+        example = self.example()
+        output = self.root / 'sft/example.jsonl'
+        before = {p: p.read_bytes() for p in self.root.rglob('*.jpg')}
+        sft.write_example(output, example)
+        self.assertEqual(len(output.read_text().splitlines()), 1)
+        self.assertEqual(json.loads(output.read_text()), example)
+        with self.assertRaises(ValueError): sft.write_example(output, example)
+        self.assertEqual({p: p.read_bytes() for p in before}, before)
+        with tempfile.TemporaryDirectory() as moved:
+            root = Path(moved) / 'data'
+            shutil.copytree(self.root, root)
+            converted = sft.convert(root / self.result_path.relative_to(self.root), root / 'review.json', root / 'splits.json', root)
+            self.assertEqual(converted, example)
+            for image in converted['images']:
+                self.assertEqual(c.digest((root / image['path']).read_bytes()), image['sha256'])
+
+
+if __name__ == '__main__':
+    unittest.main()

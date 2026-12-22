@@ -1,0 +1,172 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'; script-src 'unsafe-inline';">
+<style>
+:root{color-scheme:light;--ink:#193c32;--muted:#64736c;--line:#d8ddd3;--paper:#f6f4ee;--accent:#246c54}
+*{box-sizing:border-box}body{margin:0;color:var(--ink);background:var(--paper);font:14px/1.5 system-ui,sans-serif}
+button,select,input{font:inherit}button,select{border:1px solid var(--line);border-radius:10px;background:white;color:var(--ink);padding:9px 15px}
+button{cursor:pointer}button:hover{background:#e7eee6}button:disabled{opacity:.45;cursor:default}button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid #cb8545;outline-offset:3px}
+h2,h3,p{margin:0}h2{font:30px/1.2 Georgia,serif;letter-spacing:-.5px}h3{font-size:13px}small,.muted{color:var(--muted)}
+.top{display:flex;align-items:center;justify-content:space-between;gap:20px;margin:16px 0 22px}.eyebrow{text-transform:uppercase;letter-spacing:2px;font-size:10px;margin-bottom:7px;color:var(--muted)}
+.segment{display:flex;background:#e8ece3;border-radius:12px;padding:4px;flex-shrink:0}.segment button{border:0;background:none}.segment button.active{background:white;box-shadow:0 2px 8px #193c3212}
+.layout{display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:24px}.stage{height:480px;background:#182c27;position:relative;border-radius:16px;overflow:hidden}
+.layer{position:absolute;inset:0;margin:0;display:flex;align-items:center;justify-content:center;color:#e8eee7}.layer img{background:#182c27;width:100%;height:100%;object-fit:contain;display:block}
+.layer .unavailable{padding:30px;text-align:center}.stage.separate{display:flex;gap:2px}.stage.separate .layer{position:relative;width:50%;height:100%;background:#182c27}
+.stamp{position:absolute;bottom:14px;left:14px;color:#fff;background:#10281dd9;padding:5px 10px;border-radius:6px;font-size:12px;pointer-events:none}.layer+ .layer .stamp{left:auto;right:14px}
+.stage.wipe #later{clip-path:inset(0 0 0 50%)}.stage.wipe #divider{display:block}.stage #divider{display:none;position:absolute;top:0;bottom:0;left:50%;width:2px;background:#fff;pointer-events:none}
+#divider:after{content:'↔';position:absolute;top:47%;left:-19px;background:white;color:var(--ink);width:40px;height:40px;border-radius:50%;text-align:center;line-height:40px;box-shadow:0 3px 15px #0004}
+#blend{position:absolute;inset:0;width:100%;height:100%;margin:0;opacity:0;cursor:ew-resize}#blend:focus-visible{opacity:.4}
+#effect{position:absolute;top:14px;left:14px;color:#fff;background:#10281dd9;font-size:11px;padding:5px 10px;border-radius:6px}
+.dates{display:flex;gap:12px;margin:14px 0}.dates label{flex:1;font-size:11px;text-transform:uppercase;letter-spacing:1px;color:var(--muted)}.dates select{display:block;width:100%;margin-top:5px;letter-spacing:0;text-transform:none}
+.timeline{background:#fff;border:1px solid var(--line);border-radius:14px;padding:16px;margin-top:14px}input[type=range]{accent-color:var(--accent)}#timeline{width:100%;margin:16px 0 10px;cursor:pointer}
+.timeline-top{display:flex;justify-content:space-between;align-items:center;gap:10px}#play{background:var(--ink);color:white;min-width:100px;border:0}.ticks{display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap}.ticks button{border:0;padding:4px 6px;font-size:11px;background:none;color:var(--muted)}.ticks button.current{background:#e5eee4;color:var(--ink);font-weight:700}
+#caption{font:23px/1.35 Georgia,serif;margin:12px 0 8px}#caption-label{font-size:10px;text-transform:uppercase;letter-spacing:1.5px;color:var(--muted)}.caption-box{padding:22px 2px 8px;min-height:115px}
+.panel{background:#fff;border:1px solid var(--line);border-radius:16px;padding:20px;height:fit-content}.pill{display:inline-block;border-radius:20px;padding:5px 10px;font-size:11px;background:#eef1e8;margin:10px 0}.pill.unsuitable{background:#f6e9de;color:#8a4924}.pill.good{background:#e0eee3;color:#215e3c}
+#reason{font-size:13px;color:#52645b;margin:0 0 15px}.section{border-top:1px solid var(--line);padding-top:14px;margin-top:14px}.section h3{margin-bottom:8px}.claim{margin-bottom:12px}.evidence{font-size:12px;color:var(--muted);border-left:2px solid #dce6d7;padding-left:10px;margin:6px 0}.empty{font-size:12px;color:var(--muted)}
+details{border-top:1px solid var(--line);padding:12px 0;margin-top:10px}summary{cursor:pointer;font-size:12px;color:var(--muted)}#credits{display:grid;grid-template-columns:1fr 1fr;gap:22px;margin-top:12px;font-size:12px}#credits p{margin:6px 0}a{color:#2f7259}#origin{overflow-wrap:anywhere;font-size:11px;margin-top:10px;color:var(--muted)}
+.settings{display:flex;gap:20px;flex-wrap:wrap;margin:12px 0;font-size:12px}.settings input{width:120px;display:block}.footnote{font-size:11px;color:var(--muted);margin-top:12px}.hidden,[hidden]{display:none!important}
+@media(max-width:900px){.layout{grid-template-columns:1fr}.panel{margin-top:0}.stage{height:400px}.top{align-items:flex-start}h2{font-size:25px}}
+@media(max-width:500px){.top{flex-direction:column;gap:12px}.stage{height:300px}.stage.separate{height:360px;flex-direction:column}.stage.separate .layer{width:100%;height:50%}#credits{grid-template-columns:1fr}.dates select{padding:8px}#caption{font-size:21px}}
+@media(prefers-reduced-motion:reduce){*{scroll-behavior:auto}}
+</style>
+</head>
+<body>
+<div id="empty" class="hidden"></div>
+<div id="app">
+  <div class="top"><div><p class="eyebrow">A place through time</p><h2 id="place"></h2><p id="range" class="muted"></p></div><div class="segment"><button id="explore" class="active" aria-pressed="true">Explore</button><button id="playback" aria-pressed="false">Playback</button></div></div>
+  <div class="layout">
+    <main>
+      <div id="stage" class="stage">
+        <figure id="earlier" class="layer"><img alt="Earlier photograph"><span class="unavailable hidden">Photograph temporarily unavailable. Try refreshing.</span><figcaption class="stamp"></figcaption></figure>
+        <figure id="later" class="layer"><img alt="Later photograph"><span class="unavailable hidden">Photograph temporarily unavailable. Try refreshing.</span><figcaption class="stamp"></figcaption></figure>
+        <div id="divider"></div><input id="blend" type="range" min="0" max="100" value="50" aria-label="Before and after comparison">
+        <div id="effect"></div>
+      </div>
+      <div class="dates" id="date-selectors"><label>Earlier moment<select id="from" aria-label="Earlier date"></select></label><label>Later moment<select id="to" aria-label="Later date"></select></label></div>
+      <div class="timeline"><div class="timeline-top"><div><div class="eyebrow">Timeline</div><strong id="current-date"></strong></div><button id="play" aria-label="Play timeline">▶ Play</button></div><input id="timeline" type="range" min="0" max="1" value="0" step="1" aria-label="Chronological timeline"><div id="ticks" class="ticks"></div><p class="footnote">One stop per photograph. Spacing does not represent elapsed time.</p></div>
+      <div class="caption-box" aria-live="polite"><p id="caption-label"></p><p id="caption"></p></div>
+      <details><summary>Photograph credits &amp; capture details</summary><div id="credits"></div></details>
+      <details><summary>Playback timing</summary><div class="settings"><label>Seconds per photograph <output id="hold-value"></output><input id="hold" type="range" min="1" max="15" step="0.5" aria-label="Seconds per photograph"></label><label>Crossfade seconds <output id="fade-value"></output><input id="fade" type="range" min="0.2" max="3" step="0.1" aria-label="Crossfade seconds"></label></div><p class="footnote">Crossfades are display effects between two real photographs, not footage of the intervening change. Reduced-motion preferences disable blending.</p></details>
+    </main>
+    <aside class="panel"><p class="eyebrow">Looking closer</p><h3>What the photographs suggest</h3><span id="suitability" class="pill"></span><p id="reason"></p><p id="review" class="footnote"></p><div id="analysis"></div><details><summary>About this explanation</summary><div id="origin"></div><p id="collection-review" class="footnote"></p></details></aside>
+  </div>
+</div>
+<script>
+const data=/*PAYLOAD*/null;
+const measure=()=>parent.postMessage({type:'vlm-height',height:document.body.scrollHeight},'*');
+new ResizeObserver(measure).observe(document.body);
+window.addEventListener('message',event=>{if(event.source===parent&&event.data?.type==='vlm-measure')measure();});
+const $=id=>document.getElementById(id);
+const text=(el,value)=>{el.textContent=value;return el;};
+const add=(parent,tag,value,cls='')=>{const el=document.createElement(tag);el.className=cls;text(el,value);parent.append(el);return el;};
+if(data.error){$('app').hidden=true;$('empty').classList.remove('hidden');text($('empty'),data.error);}
+else {
+const frames=data.frames,n=frames.length,reduced=matchMedia('(prefers-reduced-motion: reduce)').matches;
+let a=0,b=Math.min(1,n-1),index=0,mode='explore',playing=false,phase='hold',elapsed=0,last=0,raf=0,opacity=0,ready=false;
+let hold=data.seconds*1000,fade=data.fade*1000;
+text($('place'),data.name);text($('range'),`${frames[0].date} — ${frames[n-1].date} · ${n} photographs`);
+text($('collection-review'),`Collection review: ${data.review}. Viewpoint assessment: ${data.alignment}. ${data.notes}`);
+$('timeline').max=n-1;$('timeline').disabled=n<2;
+for(const [i,f] of frames.entries()) {
+ for(const id of ['from','to']) {const opt=document.createElement('option');opt.value=i;text(opt,f.date);$(id).append(opt);}
+ const tick=add($('ticks'),'button',f.date);tick.type='button';tick.onclick=()=>scrub(i);
+}
+function pair(){return data.pairs[`${a}:${b}`]||null;}
+function suitability(){
+ if(!frames[a].image||!frames[b].image)return 'unknown';
+ if(data.review==='rejected'||data.alignment==='unsuitable')return 'unsuitable';
+ return pair()?.status||'unknown';
+}
+function showFrame(element,f){
+ const image=element.querySelector('img');image.hidden=!f.image;if(f.image)image.src=f.image;else image.removeAttribute('src');
+ image.alt=`${data.name} — ${f.date}`;element.querySelector('.unavailable').classList.toggle('hidden',!!f.image);
+ text(element.querySelector('.stamp'),f.date);
+}
+function setStage(kind){
+ const stage=$('stage');stage.className='stage '+kind;
+ showFrame($('earlier'),frames[a]);showFrame($('later'),frames[b]);
+ $('later').style.opacity='1';$('later').classList.remove('hidden');
+ $('blend').classList.toggle('hidden',kind!=='wipe');
+ $('later').style.clipPath='';
+ if(kind==='wipe') { $('blend').value=50;wipe(50); }
+ if(kind==='single') {showFrame($('earlier'),frames[index]);$('later').classList.add('hidden');}
+ text($('effect'),kind==='wipe'?'Drag to compare · images are not registered':kind==='separate'?'Separate photographs · viewpoints may differ':'Original photograph');
+}
+function wipe(value){$('later').style.clipPath=`inset(0 0 0 ${value}%)`;$('divider').style.left=value+'%';}
+$('blend').oninput=e=>wipe(e.target.value);
+function credit(f){
+ const el=document.createElement('div');add(el,'strong',f.date);add(el,'p',`${f.creator} · ${f.source}`);add(el,'p',f.credit);
+ add(el,'p',`Date precision: ${f.precision}. ${f.date_uncertainty||''}`);
+ for(const [label,url] of [['Source photograph',f.source_url],[f.license,f.license_url]]){
+  if(/^https?:\/\//i.test(url)){const link=add(el,'a',label||'License');link.href=url;link.target='_blank';link.rel='noopener noreferrer';el.append(document.createTextNode(' · '));}
+ }
+ return el;
+}
+function analysis(show=true){
+ const result=show?pair():null,status=show?suitability():'unknown';
+ text($('suitability'),({good:'Comparable views',limited:'Comparison has limits',unsuitable:'Not a reliable comparison',unknown:'Comparison not established'})[status]);
+ $('suitability').className='pill '+status;
+ text($('reason'),result?result.reason:'Explore the photographs individually; no saved comparison is available for these dates.');
+ if(show&&data.review==='rejected')text($('reason'),'Collection review rejected this comparison. '+(result?.reason||''));
+ text($('review'),result?'AI-generated explanation · not human-verified':'');
+ text($('caption-label'),result?'Saved AI caption · not human-verified':'');
+ text($('caption'),result?result.caption:show?'Analysis not yet available':'Press Play to follow the photographs through time.');
+ $('analysis').replaceChildren();
+ if(result){
+  for(const [heading,items] of [['Persistent elements',result.persistent],['Changes',result.changes],['Uncertainties',result.uncertainties]]){
+   const section=add($('analysis'),'section','', 'section');add(section,'h3',heading);
+   if(!items.length)add(section,'p','None recorded in this response.','empty');
+   for(const item of items){const block=add(section,'div',typeof item==='string'?item:item.description,'claim');
+    for(const evidence of item.evidence||[]){const frame=frames.find(f=>f.id===evidence.image_id);if(frame)add(block,'p',`${frame.date}: ${evidence.description}`,'evidence');}
+   }
+  }
+ }
+ text($('origin'),result?`${result.model} · Context ${result.mode.toUpperCase()} · ${result.result}`:`No saved Context ${data.mode.toUpperCase()} explanation for this pair. Available modes for this sequence: ${data.available_modes.join(', ')||'none'}.`);
+ $('credits').replaceChildren(credit(frames[a]),...(a!==b?[credit(frames[b])]:[]));
+}
+function dates(){
+ $('from').value=a;$('to').value=b;
+ for(const o of $('from').options)o.disabled=Number(o.value)>=b;
+ for(const o of $('to').options)o.disabled=Number(o.value)<=a;
+ $('timeline').value=index;text($('current-date'),frames[index].date);
+ for(const [i,tick] of [...$('ticks').children].entries()){tick.classList.toggle('current',i===index);tick.setAttribute('aria-current',i===index?'date':'false');}
+}
+function render(){dates();setStage(mode==='explore'?(suitability()==='good'&&a!==b?'wipe':'separate'):'single');analysis(mode==='explore');}
+function pause(){playing=false;cancelAnimationFrame(raf);text($('play'),index===n-1?'↺ Replay':'▶ Play');$('play').setAttribute('aria-label','Play timeline');}
+function selectMode(next){pause();mode=next;phase='hold';elapsed=0;for(const id of ['explore','playback']){$(id).classList.toggle('active',id===mode);$(id).setAttribute('aria-pressed',id===mode?'true':'false');}$('date-selectors').classList.toggle('hidden',mode==='playback');render();}
+$('explore').onclick=()=>selectMode('explore');$('playback').onclick=()=>selectMode('playback');
+function scrub(i){pause();index=i;a=i===0?0:i-1;b=i===0?Math.min(1,n-1):i;phase='hold';elapsed=0;render();if(mode==='playback')analysis(i>0);}
+$('timeline').oninput=e=>scrub(Number(e.target.value));
+$('from').onchange=e=>{pause();a=Number(e.target.value);index=a;render();};
+$('to').onchange=e=>{pause();b=Number(e.target.value);index=b;render();};
+function advance(){
+ a=index;b=index+1;analysis();dates();
+ if(suitability()==='good'&&!reduced){setStage('fade');$('later').style.opacity='0';text($('effect'),'Crossfade · display effect, not captured motion');text($('current-date'),`${frames[a].date} → ${frames[b].date}`);phase='fade';opacity=0;}
+ else{setStage('separate');index=b;dates();phase='hold';}
+ elapsed=0;
+}
+function tick(now){
+ if(!playing)return;
+ const dt=Math.min(now-last,100);last=now;elapsed+=dt;
+ if(phase==='fade'){
+  opacity=Math.min(1,elapsed/fade);$('later').style.opacity=String(opacity);
+  if(opacity===1){index=b;dates();phase='hold';elapsed=0;text($('effect'),'Original photograph');}
+ }else if(elapsed>=hold){if(index>=n-1){pause();return;}advance();}
+ raf=requestAnimationFrame(tick);
+}
+$('play').onclick=()=>{
+ if(!ready||n<2)return;if(playing){pause();return;}
+ if(mode!=='playback')selectMode('playback');
+ if(index>=n-1){index=0;a=0;b=1;phase='hold';elapsed=0;render();}
+ playing=true;last=performance.now();text($('play'),'Ⅱ Pause');$('play').setAttribute('aria-label','Pause timeline');raf=requestAnimationFrame(tick);
+};
+document.addEventListener('visibilitychange',()=>{if(document.hidden)pause();});
+for(const [id,value] of [['hold',data.seconds],['fade',data.fade]]){$(id).value=value;text($(id+'-value'),value+'s');$(id).oninput=e=>{const v=Number(e.target.value);text($(id+'-value'),v+'s');if(id==='hold')hold=v*1000;else fade=v*1000;};}
+render();$('play').disabled=true;text($('play'),'Loading…');
+Promise.all(frames.map(f=>{if(!f.image)return Promise.resolve();const img=new Image();img.src=f.image;return img.decode().catch(()=>{f.image=null;});})).then(()=>{ready=true;$('play').disabled=n<2;text($('play'),'▶ Play');render();});
+}
+</script>
+</body>
+</html>

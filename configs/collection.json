@@ -1,0 +1,179 @@
+{
+  "schema_version": 1,
+  "user_agent": "vlm-time-machine/0.1 (bounded source-validation pilot)",
+  "limits": {
+    "max_images": 300,
+    "max_download_bytes": 2147483648,
+    "max_data_bytes": 4294967296,
+    "max_image_bytes": 4194304,
+    "max_metadata_bytes": 8388608,
+    "max_pixels": 40000000,
+    "min_short_edge": 480,
+    "timeout_seconds": 30,
+    "max_attempts": 3,
+    "retry_delays_seconds": [
+      2,
+      8
+    ],
+    "min_request_interval_seconds": 7,
+    "max_requests": 1000,
+    "max_discovery_requests": 200,
+    "max_discovery_bytes": 67108864
+  },
+  "training_approved": false,
+  "mode": "elastic",
+  "campaign_id": "unified",
+  "data_root_default": "data",
+  "data_root_env": "VLM_DATA_DIR",
+  "elastic": {
+    "max_locations": 150,
+    "images_per_location": 12,
+    "start_date": "1900-01-01",
+    "end_date": "2026-12-31",
+    "interval_days": 1,
+    "nearest_day_tolerance": 3,
+    "max_catalog_pages": 2,
+    "max_candidates": 20,
+    "min_location_distance_km": 5,
+    "subjects": [
+      {
+        "id": "victoria-memorial-kolkata",
+        "name": "Victoria Memorial",
+        "country": "India",
+        "region": "West Bengal",
+        "city": "Kolkata",
+        "sources": [
+          "commons"
+        ],
+        "category": "Victoria Memorial, Kolkata",
+        "tags": [
+          "architecture",
+          "landmark",
+          "historical",
+          "urban"
+        ]
+      },
+      {
+        "id": "park-street-kolkata",
+        "name": "Park Street",
+        "country": "India",
+        "region": "West Bengal",
+        "city": "Kolkata",
+        "sources": [
+          "commons"
+        ],
+        "category": "Christmas at Mother Teresa Sarani",
+        "tags": [
+          "Christmas",
+          "festivals",
+          "cultural",
+          "urban",
+          "street"
+        ]
+      },
+      {
+        "id": "lincoln-memorial",
+        "name": "Lincoln Memorial",
+        "country": "United States",
+        "region": "District of Columbia",
+        "city": "Washington",
+        "sources": [
+          "loc"
+        ],
+        "tags": [
+          "historical",
+          "architecture",
+          "landmark",
+          "urban"
+        ]
+      },
+      {
+        "id": "eiffel-tower",
+        "name": "Eiffel Tower",
+        "country": "France",
+        "region": "Ile-de-France",
+        "city": "Paris",
+        "sources": [
+          "commons"
+        ],
+        "query": "\"Eiffel Tower\" Paris",
+        "tags": [
+          "landmark",
+          "urban",
+          "architecture",
+          "infrastructure"
+        ]
+      },
+      {
+        "id": "kumartuli-kolkata",
+        "name": "Kumartuli",
+        "country": "India",
+        "region": "West Bengal",
+        "city": "Kolkata",
+        "sources": [
+          "commons"
+        ],
+        "query": "\"Kumartuli\" \"Durga Puja\"",
+        "tags": [
+          "Durga Puja",
+          "festivals",
+          "cultural",
+          "urban"
+        ]
+      }
+    ],
+    "min_observations": 2,
+    "max_images_per_physical_location": 12
+  },
+  "sources": [
+    {
+      "source": "commons",
+      "rendition": "thumbnail_width_1280",
+      "api_url": "https://commons.wikimedia.org/w/api.php"
+    },
+    {
+      "source": "loc",
+      "rendition": "largest_jpeg_at_most_1280px",
+      "metadata_url_template": "https://www.loc.gov/item/{item_id}/?fo=json",
+      "license_evidence_url": "https://wwws.loc.gov/rr/print/res/140_harr.html",
+      "catalog_url": "https://www.loc.gov/collections/harris-ewing/"
+    },
+    {
+      "source": "nps",
+      "rendition": "provider_webp_1300",
+      "source_page": "https://www.nps.gov/glac/learn/nature/glacier-repeat-photos.htm",
+      "license_evidence_urls": [
+        "https://www.nps.gov/aboutus/disclaimer.htm",
+        "https://www.usgs.gov/information-policies-and-instructions/copyrights-and-credits"
+      ],
+      "country": "United States",
+      "region": "Montana",
+      "city": "",
+      "tags": [
+        "natural",
+        "landscape",
+        "glacier",
+        "Grinnell",
+        "Swiftcurrent",
+        "Piegan",
+        "Jackson",
+        "Sperry",
+        "Glacier National Park"
+      ]
+    },
+    {
+      "source": "phenocam",
+      "rendition": "original_jpeg",
+      "expected_license": "CC BY 4.0",
+      "license_evidence_url": "https://phenocam.nau.edu/webcam/fairuse_statement/",
+      "catalog_url": "https://phenocam.nau.edu/api/cameras/?format=json",
+      "tags": [
+        "natural",
+        "forest",
+        "seasonal",
+        "seasons",
+        "Harvard Forest"
+      ]
+    }
+  ]
+}

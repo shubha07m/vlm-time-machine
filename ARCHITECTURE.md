@@ -19,195 +19,241 @@
 ## Current File Tree
 
 ```text
-vlm-time-machine/
-  README.md
-  ARCHITECTURE.md
-  PROGRESS.md
-  .gitignore
-  environment-collection.yml # Dedicated CPU-only Conda environment
-  environment-inference.yml  # Versioned Transformers/PyTorch Conda environment
-  docs/
-    data_source_validation.md
-    data_collection_plan.md
-  configs/
-    collection_pilot.json    # Public seed metadata and configurable limits
-    inference.json           # Checkpoint, runtime, images, generation and output
-  scripts/
-    collect_data.py          # Collector and direct observation loader
-    infer.py                 # Offline selection, execution and trusted envelope
-    vlm_harness.py           # Model-independent task/messages/contract/validation
-    vlm_adapter.py           # Qwen3-VL processor, template, tensors and generation
-  tests/
-    test_collect_data.py     # Four focused offline test groups
-    test_inference.py        # Config, metadata boundary, validation and storage
-  PROJECT.md                 # Local, Git-ignored continuity
-  data/                      # Local, Git-ignored observations
-    inference_test/
-      manifest.json
-      contact_sheet.png
-      contact_sheet.html     # Attribution links and full-size image references
-      ...                    # Validated sample images
-    collected/
-      manifest.json          # Active pilot: 24 observations, 8 sequences
-      phenocam/harvard/       # 7 newly downloaded images
-    inference/               # Unique result envelopes, including invalid attempts
+configs/collection.json          # One advanced discovery/routing/budget configuration
+configs/collection_pilot.json    # Unchanged reproducible 24-observation pilot
+configs/inference.json           # Model/runtime/metadata controls
+scripts/collect_data.py          # Discovery, incremental collection, registry resolution, loader
+scripts/migrate_collection.py    # Offline inventory/copy/verify/retirement
+scripts/infer.py                 # Sequence listing/selection, request preparation, storage
+scripts/vlm_harness.py           # Unchanged model-independent task and JSON validation
+scripts/vlm_adapter.py           # Unchanged Qwen3-VL preprocessing/generation
+scripts/convert_sft.py           # Approval-gated exact-message JSONL conversion
+scripts/app.py                   # Read-only Gradio catalogue, image/result joins and UI
+scripts/ui_viewer.html           # Sandboxed browser comparison, timeline and animation
+tests/test_collect_data.py       # Source parsing, budgets, reuse and discovery fixtures
+tests/test_unified_collection.py # Routing, incremental storage, migration and portability
+tests/test_inference.py          # Configuration, model boundary and output behavior
+tests/test_sft.py                # Exact prompts, historical resolution, approval/split gates
+tests/test_ui.py                 # Read-only rendering, refresh, result matching and portability
+environment-collection.yml       # CPU-only Python/Pillow
+environment-inference.yml        # Versioned Transformers/PyTorch
+environment-ui.yml               # Python/Pillow/Gradio only; no model stack
+README.md / PROGRESS.md / docs/  # Usage, history, source evidence and fixed pilot plan
+PROJECT.md                      # Ignored local continuity
+data/                           # Ignored, configurable portable root
+  collected/
+    manifest.json               # Growing schema 2 registry, storage_version 1
+    images/                     # Flat SHA-256 filenames; original bytes
+  inference/                    # Original and new immutable result files
+  training/                     # Created only for approved conversion, absent now
 ```
 
-## File Responsibilities
+## Collection and Registry Responsibilities
 
-- README.md: User-facing product and usage documentation.
-- ARCHITECTURE.md: Engineering rules, file responsibilities,
-  major methods, interfaces and design decisions.
-- PROGRESS.md: Verified progress and machine-independent
-  development continuity.
-- .gitignore: Excludes local and generated files.
-- docs/data_source_validation.md: Source access, licensing, practical
-  validation, recommendations and reproducible checks.
-- docs/data_collection_plan.md: Bounded campaign, storage contracts, collector
-  behavior, commands and completed milestone checks.
-- configs/collection_pilot.json: Reconstructable public targets for 24 images
-  across six locations; contains no samples, credentials or machine paths.
-- environment-collection.yml: Python 3.12.12 and Pillow 12.0.0 pins in the dedicated
-  vlm-time-machine-data Conda environment; no VLM/GPU dependencies.
-- scripts/collect_data.py: Source-specific discovery, reuse/download, validation,
-  safe manifest storage, sequence grouping and direct image loading.
-- tests/test_collect_data.py: Source/config parsing, failure handling,
-  reuse/storage and sequence/loading tests. Fixtures require no network or samples.
-- configs/inference.json: Complete inference configuration, independent of task content.
-- environment-inference.yml: Separate pinned Python/Pillow/Transformers/PyTorch stack.
-- scripts/infer.py: CLI/config validation, existing loader reuse, adjacent or longer
-  contiguous windows, alias mapping, trusted metadata attachment and JSON storage.
-- scripts/vlm_harness.py: System/task instructions, output contract, canonical
-  pixel/text messages, input allowlist and strict parsing/structural validation.
-- scripts/vlm_adapter.py: Dense Qwen3-VL checkpoint compatibility, processor and
-  model loading, chat-template application, tensors, device/dtype and generation.
-- tests/test_inference.py: Offline boundary/configuration/output failure checks;
-  no benchmark framework or model downloads.
-- PROJECT.md: Concise local task continuity; never committed.
-- data/inference_test/: Small source-validation samples and essential
-  provenance. Not a training or evaluation dataset.
-- data/collected/: Active collection registry and newly downloaded observations;
-  references compatible validation images without duplication.
-
-## Major Methods
-
-| Method | Input → output / assumptions |
+| Method/file | Actual responsibility |
 | --- | --- |
-| `read_config(path)` | JSON file → validated source targets and limits; rejects unsupported source/rendition, unsafe IDs and inconsistent counts. |
-| `HttpClient` | Approved provider URLs → bounded bytes/JSON; paced requests, transient retries, metadata cache and provider stop on 429. |
-| `discover_phenocam/nps/loc/commons` | Source config + target + HTTP client → capture/provenance record. Each checks its source-specific identity/date/rights evidence. |
-| `reuse_sample` / `validate_local` | Optional v1 record or collected record → verified file reference; decoding, dimensions, byte count and SHA-256 checked without modifying samples. |
-| `collect(config, data_root)` | Validated config → stored manifest and downloaded/reused/skipped/failed summary. One foreground writer; partial successes survive failure. |
-| `build_sequences` / `atomic_json` | Validated observations → ordered sequences and atomically replaced manifest; unchanged human reviews survive reruns. |
-| `load_observations` | Manifest path + sequence ID or location ID → RGB Pillow images, source metadata, location and review flags; no manual conversion. |
+| collect_data.collection_args / validate_config | Simple --count/--query/--preview plus optional advanced overrides; fixed pilot remains explicit. |
+| discovery_routes | Literal query tokens select configured physical subjects or provider coverage; report searched/skipped sources and reasons. |
+| discover_elastic | Gather bounded candidates, exclude stored IDs, prefer underrepresented sources then countries, select complete temporal groups under physical-location/count limits. |
+| discover_phenocam_elastic / sample_dates | Verified HTTPS catalogue pagination, camera discovery, nearest-date grid, distinct within-year samples; binary search for long ranges. |
+| discover_commons_elastic / commons_candidate | Category/search continuation; own-work CC photograph, revision/date/subject checks. |
+| discover_loc_elastic / discover_loc | Harris & Ewing catalogue/item API; exact source years, not normalized indexing days. |
+| discover_nps_elastic | Published comparison blocks with per-image dates/agency credits; separate viewpoints, shared glacier cap. |
+| archive_sample / physical_location | Disjoint capture intervals/minimum gaps; configured identity or named NPS glacier. No general geocoder. |
+| source_context | Separate source narrative, URL/revision, retrieval time, text-rights evidence and uncertainty; no answer labels. |
+| HttpClient | Approved HTTPS hosts, same-provider redirects, conservative pacing, bounded retries/bytes and provider stop on 429; separate discovery/download accounting. |
+| elastic | Freeze/resume an embedded collection request in the unified registry; --new-batch explicitly starts another matching selection. |
+| collect / store_image / manifest_for | One incremental download/reuse path, flat byte-addressed files, integrity checks, atomic manifest updates and preserved prior sequences. |
+| load_observations / resolve_image / result_registry | Load RGB observations; resolve canonical/legacy IDs and validate unchanged historical metadata plus authorized path relocation. Shared by inference and conversion. |
+| migrate_collection.migrate / verify_registry / retire_originals | Inventory before changes, preserve original bytes/metadata, refuse conflicts, verify copies and historical references before retiring inventoried originals. |
 
-## Technology Decisions
+## Unified Storage and Request Semantics
 
-- Model selection and hardware findings are recorded in PROGRESS.md.
-- The approved Episode 006 pilot uses PhenoCam for development, USGS/NPS for strong long-term
-  product comparisons, and selected Library of Congress / Commons photographs
-  for historical / contemporary landmarks. Actual downloads and visible overlap
-  support selection; per-item rights and training eligibility remain separate.
-- Digitraffic supplies readable recurring urban frames, but its history exposes
-  update times rather than verified capture times. It is provisional and excluded
-  from the pilot. General recurring urban collection remains unresolved.
-- Collection is one manually launched CPU-only Python CLI, four small source
-  functions and one JSON manifest. One command handles discovery through temporal
-  grouping; rerunning it reuses valid files and retries missing observations.
-  No scheduler, service, database or generic collector framework. Implementation
-  and three-image demonstration are complete; the user-run pilot also succeeded.
-  The 24-image size belongs to the pilot config, not the collector. An offline
-  test exercises 25 targets at another site/date range with different byte limits.
-  This proves configurable fixed targets, not automatic discovery at scale.
+Unified storage removes campaign-directory choices from normal use and gives future
+UI/training consumers one registry. Source, geography, dates, context, rights,
+provenance and sequence membership belong in metadata, not directory names.
 
-## Local Observation Storage
+The existing manifest schema remains 2; `storage_version: 1` identifies the unified
+layout. `images` holds validated collected observations; `retained_images` preserves
+validation-only records without changing uncertain dates, rights or review status.
+`locations`, `sequences` and `image_limits` retain their contracts. A content-addressed
+`images/<sha256>.<extension>` filename stores exact bytes. Equal bytes can share one
+file without merging distinct observation IDs. Conflicting bytes/metadata fail;
+valid existing records are not silently dropped. Existing samples can still be read
+for fixed-target reuse, but new references point into the flat image directory.
 
-- Default local root: data/. Collector precedence: --data-root, VLM_DATA_DIR,
-  then the configured default. No storage adapter is needed.
-- inference_test/manifest.json stores image paths relative to its own
-  directory, stable source IDs, download/source URLs, creator and license
-  evidence, capture-time source/precision, location, dimensions, checksums
-  and pair-review limitations. Capture, upload and retrieval times remain
-  distinct. Unknown metadata stays unknown.
-- Retain original bytes or explicitly identified provider renditions.
-  HTTP success alone does not establish readable imagery or useful pairs.
-- Keep source eligibility, pair quality and training eligibility separate.
-  Public access alone grants no training rights. Preserve attribution and
-  investigate ambiguous license metadata before reuse.
-- Generated collected/manifest.json uses schema v2 with locations, images and
-  chronological sequences. Images retain stable IDs, relative paths, hashes,
-  capture precision and provenance/rights; sequences retain alignment and review
-  status. A pair is a two-image sequence, without a separate pair registry.
-- Manifest image_limits records configured decoding limits for the loader.
-  Per-image target_key and selection_signature bind reusable records to configured
-  targets/evidence; they are independent of canonical source/rendition image IDs.
-  Transfer limits apply per invocation; retained image count/bytes are checked
-  against config on rerun. No campaign size/location/date limits are coded in.
-- Existing samples remain unchanged. When present, their manifest is a read-only
-  reuse index; compatible validated files are referenced automatically, not copied.
-  Fresh roots work without them. All paths resolve inside the configured data root.
-  Future inference, training and visualization reference the same collected IDs.
-- Transfer the complete data root, including referenced inference_test files,
-  to preserve relative paths. collected/ now exists after the user-run pilot:
-  24 registered observations (7 new files, 17 references to inference_test/) and
-  eight sequences. No image files are duplicated for downstream use.
+`collection_requests` stores each selection hash, effective discovery configuration,
+frozen records/targets/report and creation time. Same query/count/settings resumes
+the last matching request; completed targets are skipped. A new query/count or
+explicit --new-batch creates another entry in the same manifest. Runtime request/
+byte limits can change for resumption. Discovery failure/shortfalls stay explicit;
+a completed partial-yield request is not silently expanded later. Count limits new
+records per request, not existing dataset size. Fixed-pilot targets remain unchanged
+and their original membership is archived during migration.
 
-## Collection Architecture
+New plans require at least two observations per temporal group, with a default
+maximum 12 photographs per known physical location across requests. Existing
+above-cap locations are retained and receive no additions. Frozen requests recheck
+current physical capacity before retrieval, including after other commands add images.
+Candidate balancing
+uses current source/country counts with deterministic ties; it is best-effort, not
+a guarantee of equal global coverage. Configured scenes supply geographical labels;
+unknown camera geography stays unknown. Multiple views of a named glacier share a
+cap; unrecognized cross-source place equivalence still needs review, especially for
+training/evaluation splits. Migration retains that distinction rather than inferring
+new eligibility. Newly arriving observations do not rewrite prior sequence membership;
+an expanded sequence gets a deterministic membership suffix when needed.
 
-The implemented collection/resumption command is:
+Discovery has its own request/byte ceiling (at most half the total invocation budget),
+with per-provider shares when several sources are selected. Image requests consume
+the remaining total budget; counters distinguish metadata attempts and image attempts,
+including retries. urllib retains its bounded same-provider HTTPS redirects. Preview
+writes no files and requests no image bytes; image storage estimates remain unknown
+where rendition metadata is insufficient, so ceilings are reported. Image count,
+location count, unique stored-photo bytes, per-file decoding limits, transfer budgets,
+timeouts and 429 stops remain enforced. Download failures can leave a partial group;
+no complete sequence is claimed until distinct, ordered observations exist. Single
+foreground writer only; no scheduler, database or concurrency framework.
 
-```sh
-python scripts/collect_data.py --config configs/collection_pilot.json
+## Migration and Historical References
+
+Migration inventories every old manifest/image/plan and existing inference reference.
+It validates source images, maps identical source identities and bytes to canonical
+IDs, keeps conflicting records as blockers, and copies bytes without re-encoding.
+Existing active records change only path. Existing sequence IDs/memberships remain;
+compatible v1 validation sequences use canonical aliases. Validation-only records
+remain separate; unverified Digitraffic update times do not become capture dates.
+
+`legacy_documents` stores original UTF-8 documents (or base64 for non-text artifacts)
+with their original checksums. It includes old manifests, plans, contact-sheet HTML
+and folder metadata; the contact-sheet PNG is a flat `legacy_assets` image. Original
+v1 review fields, assessments, pairs and excluded sequences remain in their archived
+documents, outside model inputs. `image_aliases` maps verified v1 IDs to collected IDs.
+`migration` retains original file inventory, original collection memberships, result
+checksums and retirement status. `legacy_references` records verified old result
+manifest/path/hash associations. No historical model response/provenance is rewritten.
+
+`verify_registry` checks flat paths, bytes, aliases, sequence membership and archived
+documents. Migration verifies historical references before publishing atomically;
+retirement verifies again and deletes only unchanged inventoried originals with exact
+replacements/archives. An interrupted copy can resume; unexpected destination files
+or conflicts stop it. Unknown/new user files are not removed. The real migration
+preserved 33 photographs (26 active, 7 validation-only), 13 sequences and 17 aliases.
+
+Consumers should resolve images through `resolve_image(root, canonical_id)` rather
+than old literal paths. `result_registry(result, root)` finds the current registry,
+requires saved observation metadata to match except rights-review fields, and permits
+path changes only when backed by an archived manifest or verified legacy reference.
+Image identity, dimensions, byte count and checksum are checked. The SFT converter
+uses this shared resolver and preserves original manifest provenance alongside the
+current manifest hash. Whole-root relocation is tested; old directories are not needed.
+
+## Collection-to-Inference Workflow
+
+Solid arrows show implemented data flow. Dashed arrows and boxes mark planned work.
+
+```mermaid
+flowchart LR
+    C[Diversified collection] --> R[Unified images + metadata registry]
+    R --> I[Configurable offline VLM inference + task harness]
+    I --> J[Validated timed JSON + trusted provenance]
+    R --> U[Read-only Gradio visualization]
+    J --> U
+    J --> S[SFT converter: approval, rights and exact prompts]
+    R --> S
+    R -. Planned .-> T[Reviewed teacher supervision]
+    T -. Planned .-> S
+    S -. Planned .-> M[Student LoRA SFT]
+    I -. Planned .-> E[Dedicated evaluation framework]
+    M -. Planned .-> E
+    U -. Planned .-> D[Online deployment + GitHub Actions]
+    I -. Planned .-> V[vLLM serving and optimization]
+    classDef planned stroke-dasharray:5 5
+    class T,M,E,D,V planned
 ```
 
-It performs source discovery,
-date/rights filtering, bounded download, decode/checksum validation, reuse and
-manifest/sequence updates. One invocation at a time; no concurrent-writer support.
+Source context and reference assessments stay application-owned. Model-generated
+visual claims are distinct from manifest dates, locations, paths, licenses and reviews.
+The finalized ON/OFF harness, output contract and adapter remain unchanged.
+`infer --list-sequences` and repeated `--sequence` selections use the existing runner.
+UI playback consumes saved JSON and photographs, with no inference dependency.
 
-Use configured timeouts, bounded transient retries, conservative rates and atomic
-manifest replacement. Resume by rerunning the same command and skipping validated
-files. Omit transaction receipts, locks, persistent transfer accounting and a
-crash-injection suite: they are disproportionate to this 24-image manual pilot.
-The December 24 night deadline favors reaching inference, training, evaluation
-and checkpoint integration over collection infrastructure.
+## Read-only Interactive Visualization
 
-Missing observations become explicit shortfalls. Capture dates retain precision
-and uncertainty; upload/update times never replace them. Sequences order disjoint
-capture dates and carry viewpoint/review flags. Future inference can load a location
-or sequence directly without manual organization or a format-conversion step.
-Only allowlisted inputs reach the model; complete original metadata stays in the application. Development
-inference may inspect pending sequences but must preserve their review status.
+| File / method | Responsibility |
+| --- | --- |
+| app.read_catalog | Read a manifest snapshot; build searchable labels for all nonempty sequences; validate saved raw/parsed/canonical output and historical references; retain the previous catalogue when refresh cannot read the manifest. |
+| app.chronological / date_label | Stable ordering by capture intervals, unknown dates last; display recorded precision without fabricating dates. |
+| app.make_payload | Load via load_observations, falling back to per-image resolve_image when a neighbour is unavailable; join analysis by canonical endpoints and metadata mode. |
+| app.image_uri | Resize a display copy within 1440×1000 without stretching, encode JPEG in memory. Original files remain read-only. |
+| app.viewer_html | Encode data safely into the local HTML template inside a sandboxed iframe. |
+| app.build_app / main | Searchable Gradio selection, saved Context ON/OFF, refresh, portable root/timing/port flags; local-only server and temporary cache lifetime. |
+| ui_viewer.html | Lightweight range-based before/after reveal; date selectors, ordinal timeline, attribution, analysis and requestAnimationFrame playback. |
 
-Eleven tests in four offline groups pass. The three-image Harvard demonstration
-from an empty temporary root passed; the second run transferred zero bytes.
-Read-only compatibility checks also passed for existing samples of all four
-sources. The user-run fixed pilot completed with zero failures/warnings. All 24
-stored images passed integrity and direct loading checks; all eight sequences
-passed chronology checks. A full-pilot rerun skipped all 24 with zero requests
-or transferred bytes. NPS, LOC and
-Commons used existing samples, so fresh live collector downloads for those sources
-remain unverified. Changed rights,
-unexpected metadata or conflicting existing destination bytes fail with a summary
-rather than overwrite evidence. Scheduled collection remains deferred.
+Gradio 6.34.0 HTML/js_on_load and ImageSlider availability were checked against official
+[component documentation](https://www.gradio.app/docs/gradio/html) and the installed
+package. A small HTML range comparator is used instead of a second Gradio image
+component so comparison, transitions, date labels and captions share one browser
+state. A separate template keeps CSS/JavaScript out of Python. No frontend build
+system, third-party component or model-specific adapter was introduced.
 
-### Fixed vs. Elastic Collection (Decision)
+Refresh rereads the growing registry and saved results; selection is retained when
+available, but playback is reset. Per-session catalogue state avoids shared selection
+state. Atomic manifest replacement by the collector is supported; malformed/missing
+snapshots retain the previous catalogue with a notice. Individual unavailable images
+show placeholders while available neighbours remain visible. No UI path writes to
+collected images, manifest, inference or training. Gradio caches use a temporary
+external directory, original data paths are blocked from generic file serving, and
+images travel as bounded in-memory display copies. Text is rendered with textContent;
+source/license links allow HTTP(S) only. The iframe has no same-origin authority;
+source links can open separately. A source-checked resize message fits mobile layout.
 
-- Current mode: explicit dates/item IDs, configurable caps; only --config and
-  --data-root are CLI arguments. read_config rejects repeated source entries and
-  requires each source target count to match its cap. Increasing a cap alone
-  cannot discover additional observations.
-- Preserve the reproducible pilot. After validating the first actual VLM-generated
-  timed JSON, before the larger training-data campaign, extend the existing
-  collector with automatic discovery controlled by image counts, locations, date
-  ranges and storage limits, plus deterministic temporal
-  sampling, starting with PhenoCam multiple-camera discovery. Expand other sources
-  only as their date, viewpoint and rights evidence permits.
-- Keep complete usable sequences, bounded requests/storage, stable IDs and the
-  same manifest interface; report shortfalls. Target roughly 100–300 images for
-  the next campaign if useful and feasible. Elastic mode is not implemented.
-- Use a separate campaign/data root where required: the current collector rejects
-  a different campaign ID or removal of existing targets in an existing manifest.
-  Avoid collector redesign and bulk downloads before inference validation.
+read_catalog accepts generated output schema1 and valid mode-tagged saved records.
+It reparses raw output with the existing strict validator, compares saved parsed and
+canonical outputs and calls result_registry for original metadata/image integrity
+and recorded historical relocations. No current-harness-hash equality is required
+for visualization of an otherwise compatible schema; training retains its stricter
+prompt-parity gate. Invalid/unresolved records cannot contribute displayed claims.
+Latest created_at/file-name ordering selects one valid result per endpoints/mode.
+No transition caption is synthesized for missing results. Sequence IDs alone are
+never enough to join analysis: an older pair can appear in an expanded sequence.
+
+Trusted source capture dates/precision, location and attribution remain separate
+from saved AI captions/reasoning. Persistent elements require evidence covering both
+selected endpoints; changes match exact endpoints, uncertainties overlap the pair.
+Collection review/alignment is displayed separately; a rejected collection comparison
+cannot enable blending. Good model suitability permits a reveal/crossfade but remains
+explicitly unverified. Limited/unsuitable/unknown pairs remain separate photographs.
+No numerical confidence, registration or human approval is inferred.
+
+Playback predecodes the selected sequence, holds each observation for 3.5 seconds
+and interpolates opacity across one second for good pairs. requestAnimationFrame
+updates the actual blend; the caption switches to the matching pair at transition
+start and remains with its endpoint. Pause freezes animation progress; resume
+continues. Scrubbing and mode changes pause; background tabs pause; the last frame
+stops rather than crossfading backward into the first. Reduced-motion settings use
+separate photographs. All blending is a labeled display effect, not observed motion.
+Timeline stops represent observations rather than equal elapsed intervals. Dates
+and analysis are never interpolated. Playback makes no Python or VLM request.
+
+The user accepted the existing UI as P0 after inspecting Harvard Forest and Victoria
+Memorial. Saved-analysis coverage remains incomplete; additional offline inference
+is needed, without changing ordinary playback into live inference.
+
+Future proximity metadata must distinguish site-level coordinates from photograph
+locations and retain provenance/uncertainty. The existing PhenoCam site-spacing
+filter is a discovery control, not a cross-source proximity or visual-overlap system.
+Geographical proximity alone cannot establish overlap. Imperfect comparisons remain
+useful for uncertainty-aware reasoning and potential training after rights/response
+review; no automatic supervision approval follows from retaining them.
+
+The dedicated future evaluation framework remains a fundamental milestone: configurable
+benchmark runner, per-example records, aggregate summaries, teacher/student and
+pre/post-training comparisons, metadata ablations and public-benchmark feasibility.
+UI/browser smoke checks do not constitute that framework. Prioritize teacher selection,
+reviewed supervision generation, multimodal LoRA SFT architecture and local training
+verification before GPU execution. None is implemented here. GitHub Actions, online
+deployment and vLLM remain planned.
 
 ## Fresh Installation and Portability
 
@@ -227,7 +273,8 @@ rather than overwrite evidence. Scheduled collection remains deferred.
 
 ## Temporal Reasoning and Visualization
 
-The product will contain two complementary pipelines:
+The product has offline inference and visualization pipelines; supervision and
+training extensions remain planned:
 
 1. Intelligence pipeline:
    - Time-aligned images and contextual queries.
@@ -239,7 +286,7 @@ The product will contain two complementary pipelines:
 
 2. Visualization pipeline:
    - Chronological ordering of real observations.
-   - Image alignment where feasible.
+   - Aspect-preserving display; geometric registration remains unimplemented.
    - Deterministic slideshows and smooth transitions.
    - Read cached timed JSON for contextual descriptions; no live VLM calls
      during ordinary playback.
@@ -339,11 +386,12 @@ Future supervision records primarily come from a teacher model in the private
 prototype; real-user feedback is not required. Retain interaction/response ID,
 contextual query, teacher/model/checkpoint/prompt/contract version, sequence/image
 IDs, original/reviewed JSON and review provenance. Preference examples may add
-chosen/rejected responses. A later small converter resolves image references plus
-query and accepted response into multimodal training examples without copying
-images. Collected images alone are not supervised examples. Training requires
+chosen/rejected responses. The small approved-record converter resolves image references and copies exact
+saved messages plus the accepted response into multimodal training examples without
+copying images. Collected images alone are not supervised examples. Training requires
 rights review and independent evaluation separation by physical location across
-sources. The inference pipeline is implemented; no converter or training directory exists yet.
+sources. Inference and record conversion are implemented; no real training dataset
+or training pipeline has been created.
 
 
 ## Implemented Offline Inference Flow
@@ -361,8 +409,9 @@ flowchart TD
     H --> I[infer.py: run — trusted metadata attachment]
     B -->|Application-owned original metadata; bypasses VLM| I
     I --> J[infer.py: save_result — saved timed JSON]
-    J -. Planned .-> K[Future visualization]
-    J -. Planned .-> L[Future training-data preparation / training]
+    J --> K[app.py + ui_viewer.html: interactive visualization]
+    J --> L[convert_sft.py: approval and integrity gates / exact-message JSONL]
+    L -. Planned .-> M[Future training]
 ```
 
 This shows data flow: configuration is read before loading observations, and the
@@ -370,7 +419,8 @@ application initializes the result envelope before generation, then adds the raw
 response and validation. Both routes include the harness task/JSON contract and
 ordered pixels with opaque aliases. Model-generated descriptions stay separate
 from application-owned dates, location, source records and runtime provenance.
-Downstream consumers are planned and must check validation and review status.
+Visualization and the converter are implemented; training remains planned. Conversion has
+separate approval, rights, integrity and location-split gates.
 
 1. `infer.read_config()` applies explicit CLI overrides to the central JSON config.
    Root precedence is CLI, VLM_DATA_DIR, config. Manifest/output paths are relative
@@ -417,8 +467,9 @@ The current result envelope has `result_schema_version:2`,
 `output` (canonical references, null unless valid). `image_ids` is the selected
 window; `sequence.image_ids` retains the full manifest sequence. `observations`
 contains unchanged selected manifest records, including `capture` precision,
-source/rights and relative `path`; resolve those paths relative to `manifest.path`
-under the data root. `location` and capture labels come from trusted metadata.
+source/rights and relative `path`; current paths resolve relative to `manifest.path`
+under the data root. Historical paths use `result_registry` and the canonical-ID registry
+when migration has retired their original directories. `location` and capture labels come from trusted metadata.
 The full selected observation records, full sequence and original location record
 (or null if absent) are preserved in both modes. `run()` constructs this envelope
 before generation and fills the response/validation afterward. `created_at` and
@@ -513,3 +564,86 @@ longer windows are structurally tested only. README contains fresh installation,
 backend wheel choices, commands and memory limits; PROGRESS records actual attempts
 and known factual/uncertainty failures. No elastic collection, UI or training was
 added in Episodes 008–009.
+
+
+## Approved Record Conversion
+
+`convert_sft.convert(result_path, review_path, split_path, data_root)` returns one
+portable schema-1 multimodal SFT record. `write_example` publishes one JSONL line
+at a new path atomically; it refuses overwrite. `main` exposes these paths through
+CLI and restricts output/source-result paths to the configured data root. It uses
+stdlib + Pillow, with no processor, model, tokenizer or training framework loaded.
+
+The separate response review has this shape (illustrative, not an approval):
+
+```json
+{
+  "schema_version": 1,
+  "source_result_sha256": "SHA256_OF_EXACT_RESULT_FILE",
+  "status": "approved",
+  "reviewer": "REVIEWER_ID",
+  "reviewed_at": "ISO_TIMESTAMP",
+  "accepted_response": "EXACT_ALIAS_BASED_JSON_TEXT"
+}
+```
+
+`reviewed` requires explicit approved status and nonempty reviewer/time.
+Every current manifest image must separately have `training_status: approved` and
+`training_review: {status: approved, reviewer, reviewed_at, evidence}`. Evidence is
+an attributable rights-review reference or rationale, not inferred from public
+access. This episode does not modify actual records or implement an approval UI.
+The converter cannot authenticate reviewer identities or establish legal rights.
+
+A required shared split plan uses source/location keys:
+
+```json
+{
+  "schema_version": 1,
+  "locations": {
+    "phenocam:harvard": {"physical_location_id": "harvard-forest", "split": "train"},
+    "another-source:same-place": {"physical_location_id": "harvard-forest", "split": "train"},
+    "phenocam:independent-site": {"physical_location_id": "another-place", "split": "test"}
+  }
+}
+```
+
+`training_location` checks the entire supplied registry for physical groups that
+cross train/validation/test; all selected references must resolve to one train
+physical location. It rejects held-out locations and missing mappings. Reviewers
+must identify equivalent locations across sources and reuse a consistent registry;
+there is no automatic geospatial identity resolver or formal evaluation framework.
+
+Conversion flow:
+
+1. Verify response review binding to the exact source-result SHA-256. Accept only
+   valid envelope 2/output 1 and the current harness identity. Reparse original raw
+   output; compare saved parsed and canonical representations. Independently validate
+   the exact reviewed assistant response against the alias-based schema.
+2. Resolve historical/current references through collect_data.result_registry.
+   Check unique IDs, alias order, sequence membership/contiguous window, and unchanged
+   observation metadata except explicit training_status/training_review fields and
+   verified migration paths. Resolve current paths relative to the unified manifest.
+   `collect_data.validate_local` verifies decoding, dimensions, byte count and SHA-256.
+   Manifest bytes may differ after rights review; preserve original and current hashes.
+3. Enforce per-image training rights and the physical-location split plan. Rebuild a
+   request through `infer.prepare_request` only to check exact equality with saved
+   model_visible_messages under the identified harness; never emit rebuilt prompt text.
+4. Deep-copy the saved system/user blocks unchanged. Replace each ordered image-size
+   audit block with `{type: image, path: DATA_ROOT_RELATIVE_PATH}`. Keep original
+   text blocks, aliases and context exactly. Append `{role: assistant, content:
+   [{type: text, text: EXACT_ACCEPTED_RESPONSE}]}`. Canonical visualization IDs are
+   never substituted into the assistant training answer.
+5. Return messages, metadata_mode, ordered canonical image_ids/alias_map, image
+   paths/checksums/rights reviews, split/physical_location_id and provenance:
+   model, harness, adapter, effective config, original observations/sequence/location,
+   source result path/hash, original/current manifest hashes, full response review
+   and split plan with their hashes. Existing image files are referenced, never copied.
+
+The selected student's processor must load those paths as pixels and apply its own
+chat template/tensor preparation. No teacher-specific tokens/tensors are stored.
+Tests restore the image-size audit from converted references and assert complete
+message equality with actual inference harness requests for ON and OFF, exact
+accepted assistant text, valid alias schema and unchanged pixels after relocation.
+Prompt parity does not promise identical cross-family tokenization. Historical
+harness hashes fail rather than silently receive a new prompt. Historical path
+migration is supported; no prompt migration or bulk dataset generator is implemented.

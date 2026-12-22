@@ -1035,3 +1035,729 @@ Documentation now includes the actual workflow
 and preserves the existing decisions and history. Episodes 008–009 are closed with
 a reviewed commit on dev; pushing remains the user's responsibility. No new
 functionality, dependencies, collection, evaluation framework or training was added.
+
+
+## Episode 010 - Elastic Collection and Training-Data Compatibility
+
+Date: 2026-12-21 (local)
+Status: Implemented and offline-tested on dev; no campaign, real dataset or commit.
+
+### Decision and implementation
+
+- Started clean on dev at 7a0a942, matching cached origin/dev. Reviewed continuity,
+  architecture, collection plan, collector and actual inference envelope. Functional
+  inference is now verified, so scaling temporal coverage can proceed without
+  changing the image/manifest interface. Preserve the fixed pilot and both data
+  folders; requested image counts remain ceilings rather than targets to fill with
+  unrelated photographs.
+- Added configs/collection_elastic.json and extended collect_data.py. One collector
+  still owns source provenance, file reuse/downloads, integrity and atomic manifests.
+  New collection_args/validate_config expose fixed/elastic selection and CLI limits;
+  discover_elastic/sample_dates/site_distance implement bounded PhenoCam catalogue
+  pagination, deterministic temporal sampling and approximate location diversity.
+  phenocam_record now shares identity/date/provenance construction between modes.
+- Elastic defaults: at most 100 images, 10 sites, 10 images/site; inclusive 2024
+  range, start-anchored 30-day grid with three-day tolerance, nearest earlier tie,
+  5 km separation, 20 catalogue pages and 100 candidate cameras. Retain at least
+  two dates per camera/year; unknown coordinates and unusable groups yield issues
+  or shortfalls. Existing schema-2 sequence IDs and canonical image IDs are retained.
+- Preview uses metadata only and writes nothing. Collection, reserved for the user,
+  freezes exact records in collection_plan.json before any image request. The same
+  collect function consumes those records and resumes without catalogue rediscovery.
+  Changed selection requires a new root; runtime/byte budgets may change. Frozen
+  shortfalls do not automatically backfill cameras. Separate roots protect the pilot.
+  All source pacing/timeouts/retry/429 behavior remains in HttpClient.
+- Only PhenoCam has elastic support. Existing NPS, LOC and Commons parsers rely on
+  curated identity/date/rights associations; automatic temporal grouping would add
+  disproportionate scope here. No new provider, dependency, model or serving stack.
+- Added scripts/convert_sft.py: one approved result → one portable multimodal JSONL
+  example. Preserve exact saved system/user blocks and accepted alias-based assistant
+  text. Only image-size audits become verified data-root-relative image paths. No
+  independently rewritten prompts, image copies, teacher token IDs or tensors.
+  Current harness equality is a check, not the source of emitted prompt text.
+- Converter requires an explicit human response review bound to result SHA-256,
+  per-image approved training status with review/evidence, and a shared physical
+  location split registry. It rejects held/rejected rights, invalid original or
+  accepted output, missing references, changed image metadata, bad image integrity,
+  altered messages and evaluation locations. Teacher/harness/source/review and
+  original/current manifest provenance remain attached. Only review fields may
+  change after inference. Existing records were not approved or modified.
+- validate_record now recognizes explicit approved/rejected states as well as hold,
+  so future reviewed records survive collection reuse and observation loading.
+  New records still default to hold; recognition is not an approval decision.
+  The converter enforces separate rights evidence and response approval.
+- Exact prompt parity prevents accidental training on a simplified task or different
+  metadata context. Student chat templates and tensors remain processor-owned;
+  parity does not imply identical cross-family tokenization. HF/PyTorch remains
+  the intended training stack; no training or trainer integration was implemented.
+
+### Verification and limitations
+
+- **35 automated tests passed** in vlm-time-machine-data (Python 3.12.12 / Pillow
+  12.0.0): original 23, seven elastic checks and five converter checks. Synthetic
+  collection uses in-memory generated JPEG fixtures only. Existing real data was
+  never used to create an approved training example.
+- Elastic tests cover 100/300 sizes without code changes, CLI/defaults, source/range/
+  count controls, deduplicated catalogue/date entries, page/candidate bounds,
+  location spacing, singleton avoidance, byte limits, failed-image recovery,
+  frozen-plan reuse without metadata requests, budget increases, 429 stopping,
+  pilot isolation and direct loading through the unchanged manifest interface.
+- Converter tests assert complete ON/OFF message equality against the inference
+  harness, exact accepted assistant text and alias contract, image placement/order,
+  review/result binding, hold/rights rejection, tampered messages/IDs, image damage,
+  path protection, physical-location split rejection, no overwrite, one-line JSONL
+  and whole-root relocation. Collection reuse also preserves synthetic approval
+  and rejection decisions without granting new approval.
+
+| Proposed campaign | Offline fixture yield | Sampling | Default per-image storage ceiling |
+| --- | --- | --- | --- |
+| 100 images, 10 locations, 10/site | 100 / 10 sites | 2024, 30-day grid | 400 MiB total upper bound |
+| 300 images, 30 locations, 10/site | 300 / 30 sites | 2024, 30-day grid | 1200 MiB total upper bound |
+
+These are synthetic discovery fixtures, not live proposed camera inventories.
+Live metadata-only verification of the official PhenoCam camera catalogue failed:
+initial sandbox DNS failure, then an authorized request returned **HTTP 429**, with
+no Retry-After value. Requests stopped; no alternate-host workaround or image
+request followed. Live catalogue pagination, selection yield and actual elastic
+image retrieval remain unverified. README supplies the exact preview/collection/
+resumption commands for the user's later run. No real campaign was launched.
+
+PhenoCam midday indexes do not supply verified file sizes; previews report null
+estimated bytes and a conservative configured upper bound. Catalogue truncation,
+site-order selection, missing dates and source errors can lower yields or bias
+coverage. Coordinates and same-site grouping do not prove comparable viewpoints
+or independent physical locations. Visual and rights review remain necessary.
+
+The converter currently accepts envelope 2, generated schema 1 and the exact current
+temporal-v2 hash. It does not migrate old harnesses, authenticate reviewers, infer
+legal rights or identify cross-source physical duplicates. A correct shared split
+registry is required. JSONL is a portable model-independent interface; actual
+student processor/trainer integration and training remain unverified and separate.
+Only synthetic approved fixtures were converted; no real training dataset exists.
+
+Final read-only integrity checks loaded all 24 existing observations/eight sequences;
+all actual training statuses remain hold. A SHA-256 inventory confirms all 37 existing
+data/result files, fixed pilot config and inference runner/adapter/harness unchanged,
+with no new data files. Both CLI help commands, 21 local documentation links and
+git diff --check passed. The temporary integrity inventory was removed; generated
+fixtures were confined to automatically cleaned temporary directories. Git remains
+on dev with six tracked files modified and three new files, nothing staged.
+
+### Continuity and next steps
+
+README documents preview, launch/resume and converter commands. ARCHITECTURE records
+actual methods, data flow, review/split formats and processor boundaries. The fixed
+collection plan is retained with a pointer to the current extension; ignored
+PROJECT.md tracks the handoff. No changes to pilot targets, inference configuration,
+harness, adapter, dependencies or existing data/results. No inference/model runs,
+teacher supervision, UI, training, evaluation framework, commit, push or merge.
+
+Next: user retries a metadata-only preview after the provider permits requests,
+inspects proposed sequences/shortfalls, then personally launches a chosen isolated
+campaign. Review image quality/rights and physical-location splits before later
+teacher-supervision and training work; teacher selection and organized evaluation
+remain separate phases. Review this dev diff before publication.
+
+
+### Episode 010 follow-up - Live pagination debugging
+
+The user-run 12-image/three-location preview failed with “Only approved HTTPS
+provider URLs are supported”. Reproduced against the real catalogue. The response
+from `https://phenocam.nau.edu/api/cameras/?format=json` reported 1096 records and:
+
+```text
+http://phenocam.nau.edu/api/cameras/?format=json&limit=10&offset=10
+```
+
+That exact next link reached discover_elastic's next iteration and was rejected by
+allowed_url because its scheme was HTTP. The catalogue itself was reached directly
+over HTTPS, without a redirect in the instrumented probe. This was a provider
+pagination link mismatch, not an unapproved provider host. The official
+[PhenoCam access guide](https://phenocam.nau.edu/education/PhenoCam_Access_Guide.pdf)
+(Appendix 3) and [network API repository](https://github.com/PhenoCamNetwork/phenocamapi)
+identify phenocam.nau.edu/api/ as the API entry point.
+
+Minimal fix: phenocam_catalog_url resolves next links and upgrades only the exact
+HTTP authority phenocam.nau.edu and path /api/cameras/ to HTTPS, preserving the query.
+It then applies the existing approved-HTTPS validation and exact catalogue path
+check. No provider allowlist expansion, HTTP requests or relaxed redirect rules.
+The regression fixture uses the actual returned URL; it verifies HTTPS pagination,
+relative query resolution and rejection of unexpected hosts, paths, credentials,
+nonstandard HTTP ports, fragments and downgrade redirects. All **36 tests pass**
+(original 35 plus this regression), including fixed pilot and SFT conversion.
+
+Successful live preview used an isolated temporary root, max_images=4,
+max_locations=2, images_per_location=2, at most two catalogue pages/20 candidates,
+2024 range, 30-day grid, seven-second request spacing, 16 MiB image storage and
+64 MiB transfer caps. One attempt per request bounded this verification run.
+
+| Actual site | Selected capture dates | Proposed images |
+| --- | --- | ---: |
+| aafcottawacfiaf14e | 2024-01-01, 2024-01-31 | 2 |
+| aguamarga | 2024-01-01, 2024-01-31 | 2 |
+
+Preview: exit 0, two chronological camera/year sequences, seven cameras inspected,
+zero image requests, 1,106,841 metadata bytes, zero shortfall, no output directory.
+The catalogue was intentionally truncated after two pages; acadia, admixpasture and
+adrycpasture reported no two sampled dates in the range. The 16 MiB image upper
+bound is a configured ceiling, not a measured size. Camera indexes came from
+/api/middayimages/<site>/ on the same HTTPS host; selected image URLs are checked
+against /data/archive/<site>/<year>/<month>/ and matching dated filenames.
+
+The first actual collection launch hit HTTP 429 during rediscovery, with
+Retry-After unspecified. It created no campaign directory/plan and made no image
+requests. Requests were stopped for a five-minute cooldown before one bounded
+retry; the final outcome is recorded below. The user's pilot, intended campaign
+and existing inference outputs were not used as download destinations.
+
+
+The single retry after the five-minute cooldown succeeded: **4 downloaded, 0 failed,
+2 locations, 2 sequences**, 4 image requests and 4,230,901 total transferred bytes
+(1,106,841 metadata + 3,124,060 image bytes). Every request used HTTPS. The identical
+command then skipped all four records with **0 requests / 0 transferred bytes**.
+Image records, sequences and frozen-plan bytes were unchanged on resumption.
+
+| Site/date | Dimensions | Bytes | SHA-256 prefix |
+| --- | --- | ---: | --- |
+| aafcottawacfiaf14e / 2024-01-01 | 2592×1984 | 1,439,158 | 9e883c5b6ed07a14 |
+| aafcottawacfiaf14e / 2024-01-31 | 2592×1984 | 876,436 | 6fac22a42ecd3b06 |
+| aguamarga / 2024-01-01 | 2592×1944 | 418,783 | b650a1a545048284 |
+| aguamarga / 2024-01-31 | 2592×1944 | 389,683 | 61209ee7dd11c29c |
+
+All four JPEGs decoded; complete SHA-256, size/dimensions, day-level capture labels,
+source IDs, credit/license evidence and relative paths passed validation. Both
+strictly chronological sequences loaded through load_observations. Actual ON/OFF
+requests prepared through infer.prepare_request preserved pixels/aliases and input
+exclusions, without importing torch/transformers, loading a model or generating a
+response. Visual inspection found shared field/horizon features with added snow in
+the Ottawa pair and shared ridge/foreground structures in aguamarga, with weather,
+illumination and framing caveats. Sequence review remains pending and training hold.
+Aguamarga's source acknowledgement text is empty; the existing network/site creator
+and CC BY 4.0 evidence are retained, without inventing a contributor credit.
+
+No further image downloads are authorized in this episode. The four test images,
+plan, manifest and diagnostic scripts are temporary verification artifacts and were
+removed after checks. Existing user data, pilot and intended elastic campaign remain
+unchanged. Large campaigns and sustained provider capacity are not verified by this
+four-image check; HTTP 429 remains a possible operational blocker.
+
+### Episode 010 extension - Diversified multimodal collection
+
+The bounded PhenoCam fix/download/resumption check above was completed first. Its
+four images remain the only image downloads authorized and performed in this
+follow-up. No later PhenoCam requests were made during diversification; no larger
+campaign, VLM run, supervision generation or real training conversion was launched.
+
+Decision: geographical, cultural and visual diversity is now a primary collection
+requirement. India, particularly Kolkata and West Bengal, has high priority alongside
+global coverage. Urban streets, architecture, landmarks, infrastructure, historical
+and contemporary views, festivals/temporary cultural transformations, natural scenes
+and seasons belong in the objective. PhenoCam is one source, not the definition of
+the dataset. Park Street before/during Christmas, Durga Puja, historical/contemporary
+landmarks and street changes are discovery goals, not assertions that suitable
+matched sequences already exist. Diverse context matters for the intended product
+and future supervision; it does not alter the finalized inference input policy.
+
+Implementation extends collect_data.py and adds one central collection_diverse.json;
+no new dependency, service, downloader or model integration. Fixed pilot, existing
+PhenoCam configuration, loader and SFT converter remain compatible. Source-specific
+archive discovery feeds the same frozen plan, collection, integrity, manifest and
+resumption path. Source failures are reported independently; one provider's 429
+cannot silently replace another source or trigger bypass requests. A shared exhausted
+request/transfer budget can still stop further work. Source order is priority order,
+not a claim of automatically balanced geographic coverage.
+
+- Commons: official category/search generators with bounded continuation and page-ID
+  deduplication. A declared physical subject must occur in title/description. Accept
+  only JPEG renditions, unambiguous ISO source dates at their recorded precision,
+  date agreement with the file revision, explicit own-work Information records and
+  a matching single CC BY/CC BY-SA self-license. Reject artwork-template/ambiguous
+  rights cases, missing or approximate dates and unrelated subject descriptions.
+  These checks preserve source claims; they do not certify depicted-work rights,
+  actual camera overlap, truth of contributor metadata or training eligibility.
+- LOC: bounded official Harris & Ewing catalogue searches, then existing item parser.
+  Keep exact catalogue years and collection-specific rights evidence. The normalized
+  search date (e.g. January 1) is not an exposure day. Ambiguous ranges are skipped.
+  Other collections require separately verified date/rights handling, not a generic
+  assumption that all LOC images share one license.
+- NPS: parse each published left/right ImageComparison block; bind assets to their
+  own date/agency credit and matching viewpoint prefix. Six current Glacier National
+  Park viewpoints discovered, including separate Grinnell upper/lower ridge pairs.
+  View IDs derive from source page + normalized caption prefix, not dates/page order.
+  These two views still belong to the same physical glacier for future split review.
+- Controls: configured source list or --source all/comma-separated subset; subject
+  list/category or exact physical-subject --query; country/region/city preferences;
+  date range, minimum archive interval, total images/location groups, per-location
+  images, metadata pages/candidates, storage/transfer and --max-requests. All counts
+  are upper limits. Geographic preferences use configured labels or available camera
+  text, not verified geocoding. A broad city alone supplies no archive subject.
+- Archive sampling preserves disjoint date intervals with a minimum day gap, enabling
+  both short event windows and long historical ranges. PhenoCam retains its grid and
+  camera/year grouping; binary search preserves its nearest-date/tie semantics while
+  avoiding repeated full scans over century-scale ranges in a mixed configuration.
+- Context: new contextual_text records keep source descriptions, source/revision URL,
+  retrieval timestamp, text-rights evidence and uncertainty separately from capture
+  metadata and generated targets. NPS/LOC descriptions are retrieved snapshots;
+  Commons records pin a revision. Optional sample-image reuse retains this plan's
+  source context. No background text, source caption, rights field or prior judgment
+  is added to either metadata mode. The unchanged inference input projection and
+  exact-message SFT converter preserve this boundary and all approval/split gates.
+
+#### Actual live discovery (metadata only)
+
+Official access methods checked: [MediaWiki imageinfo](https://www.mediawiki.org/wiki/API:Imageinfo),
+[categorymembers](https://www.mediawiki.org/wiki/API:Categorymembers),
+[LOC JSON/YAML API](https://www.loc.gov/apis/json-and-yaml/) and the
+[NPS published repeat-photo page](https://www.nps.gov/glac/learn/nature/glacier-repeat-photos.htm).
+Commons text search returned `cirrussearch-too-busy-error`; it was not retried in a
+loop. The separate supported category endpoint worked. No proxy, alternate identity,
+HTTP downgrade or CAPTCHA bypass was used. Existing provider allowlist unchanged.
+
+| Actual adapter preview | Proposed observations | Top-level metadata requests | Metadata bytes | Image requests |
+| --- | --- | ---: | ---: | ---: |
+| Commons, Kolkata, max4 / 2 subjects / 2 each | Victoria Memorial 2012-07-31, 2013-08-04; Park Street 2011-12-21, 2011-12-25 | 4 | 162,036 | 0 |
+| NPS, max12 / 6 viewpoints / 2 each | Swiftcurrent 2015/2025; Grinnell lower 2016/2025 and upper 2021/2025; Jackson 2021/2025; Piegan 2015/2025; Sperry 2015/2025 (all exact caption dates retained) | 1 | 60,533 | 0 |
+| LOC, max2 / 1 subject / 2 each | Lincoln Memorial 1914, 1915 (year precision) | 12 | 913,210 | 0 |
+
+All three CLI previews exited 0, created no campaign directory/plan/manifest, and
+respected their configured request/image/location bounds. The first Commons preview
+bounded each subject at two pages/20 candidates; rejected items and truncation were
+visible in the report. LOC likewise reported truncated discovery and ambiguous
+catalogue years. URLs and rendition metadata were checked, but no new Commons/LOC/
+NPS image bytes were fetched; actual fresh downloads remain unverified. Metadata
+alone cannot establish that the Park Street photographs show before/during Christmas
+or the same street segment. Both dates are Christmas-period candidates, pending
+pixel inspection and comparison review.
+
+Canonical candidates from the live previews:
+
+- Commons Victoria: 72596439 and 28785111; Park Street: 18217709 and 40636649,
+  all with `commons-<page_id>-thumbnail_width_1280` identities.
+- LOC: 2016865064 and 2016865046, with the existing largest-JPEG rendition suffix.
+- NPS: published asset UUID identities; the existing fixed pilot UUIDs are preserved.
+  New viewpoint IDs do not rewrite existing pilot location IDs or records.
+
+#### Context and additional-source feasibility
+
+- [Wikidata data access](https://www.wikidata.org/wiki/Wikidata:Data_access) documents
+  API/entity access and CC0 structured data. [Q3183236](https://www.wikidata.org/wiki/Q3183236)
+  links Park Street/Mother Teresa Sarani, India and administrative references. Several
+  claims have no references, so background confidence must stay explicit. Such facts
+  are contextual background, never image capture evidence or a change-answer label.
+- [Wikipedia reuse policy](https://en.wikipedia.org/wiki/Wikipedia:Reusing_Wikipedia_content)
+  requires text attribution/share-alike as applicable; media licenses are independent.
+  Revision-pinned article text and cited primary sources could supply later background.
+  No Wikidata/Wikipedia API integration or automatic text ingestion was added here.
+- [Durga Puja in Kolkata on Commons](https://commons.wikimedia.org/wiki/Category:Durga_Puja_in_Kolkata)
+  confirms cultural-image discovery leads. A city/event category is not one physical
+  location; use a named venue/street and verify dates/overlap before accepting a pair.
+  The UNESCO Durga Puja page presented a human-verification challenge in this check;
+  it was not bypassed or treated as a collected background record.
+- LOC has Indian historical imagery, including
+  [Calcutta Eden Garden](https://www.loc.gov/item/2017658186/) and
+  [Hughlee boats](https://www.loc.gov/pictures/item/2017658184/). The latter records a
+  circa 1890–1910 publication range, not a precise exposure. These are archive leads,
+  not supported Harris & Ewing elastic records or verified historical/modern pairs.
+- The [Indian Culture Portal announcement](https://www.pib.gov.in/PressReleasePage.aspx?PRID=2235752&lang=2&reg=48)
+  establishes cultural/archive scope, but a supported collection API and per-image
+  reuse terms were not established. Do not equate a publicly accessible portal with
+  public-domain imagery. The [National Cultural Audiovisual Archives policy](https://www.ncaa.gov.in/repository/common/copyright)
+  requires permission from IGNCA and contributing institutions; no adapter was added.
+  [Nehru Portal policy](https://nehruportal.nic.in/copyright-policy) allows attributed
+  reproduction subject to conditions and third-party exceptions, but exact capture
+  provenance, temporal pairing and supported machine access remain unverified.
+
+#### Verification, limitations and next step
+
+**46 automated tests pass** in the existing Python 3.12.12 / Pillow 12.0.0 CPU
+collection environment: the previous 36 plus 10 focused archive tests. New coverage
+includes actual Commons response shape/continuation, duplicate IDs, subject/date/rights
+rejection, year/month precision, event gaps, configured geography/query/source/request
+limits, independent provider failure, NPS viewpoint/caption/credit binding, LOC date
+normalization rejection, frozen-plan reuse, schema-2 loading, source-context retention
+and exclusion from actual ON/OFF model-bound messages. Request-budget tests count
+retries and exempt cached metadata. Synthetic sample reuse preserves source context
+without image downloads. The fixed-pilot and all five SFT tests remain passing.
+
+Limits: source priority can bias yields; bounds intentionally truncate catalogues;
+Commons text search was busy; categories are not recursively traversed; automatic
+place disambiguation/geocoding and visual overlap validation are absent. LOC support
+is collection-specific, NPS parsing depends on the published comparison layout, and
+source assertion is not proof of capture accuracy or training rights. Request limits
+count top-level HTTP attempts including retries; urllib retains its bounded redirect
+handling. Large campaigns, archive downloads and sustained provider throughput remain
+unverified. No new dependency or teacher/background ingestion policy is implied.
+
+Next: user reviews metadata previews and selects narrowly defined places/venues and
+sources, then approves any additional download campaign. Keep independent physical
+locations separated for evaluation and review image/text rights before future teacher
+supervision. The diversity objective does not change the open teacher-selection or
+training decisions, nor replace the planned organized evaluation phase. README has
+exact previews and user launch/resumption commands; ARCHITECTURE records the real
+methods/context boundary and PROJECT.md carries the compact handoff. No commit,
+push or merge was performed.
+
+Final read-only checks: all 24 existing observations/eight sequences loaded and
+prepared in both metadata modes without importing PyTorch/Transformers. All actual
+training statuses remain hold. All 42 inventoried original files matched SHA-256,
+including 37 data/result files and the fixed pilot/inference/converter modules; no
+new user-data files. The three new live-preview destination paths never existed.
+All 18 local links in the four main continuity documents and git diff --check passed.
+Temporary live images had already been removed; metadata probes, cached responses
+and the integrity inventory were also removed. Data/results, PROJECT.md, IDE/env and
+Python cache paths remain ignored; no generated artifacts are tracked or staged.
+Final dev status: six modified tracked files and four new Episode010 files, index
+empty, no commit/push/merge. The collection CLI help includes the new controls.
+
+### Episode 010 finalization - Unified registry and simple collection commands
+
+Decision: replace separate campaign/source directories and discovery configurations
+with one growing manifest and a flat image directory. This removes routine storage
+choices from the CLI, makes relocation a single-root operation, and gives inference,
+future visualization and training consumers the same canonical image registry.
+Historical development decisions above remain as evidence; their directory/command
+instructions are superseded by the current README and ARCHITECTURE.
+
+The default central configuration is configs/collection.json. The two uncommitted
+elastic/diverse config variants were consolidated; fixed collection_pilot.json is
+unchanged. Supported simple commands are --count 300, --query "Kolkata India"
+--count 50, --query "Park Street Kolkata Christmas" --count 20 and --query "India
+festivals" --count 100 --preview. Count means maximum NEW observations. The same
+selection resumes its embedded frozen request; completed requests do not silently
+collect again. --new-batch explicitly asks for more; changed query/count gets another
+request entry without replacing the dataset. Fixed-pilot additions use the same
+collector/storage path and retain their original membership.
+
+Query routing uses configurable physical scenes and coverage tags. Broad Kolkata or
+festival queries select named matching scenes, rather than treating a whole city as
+one temporal location. Providers without compatible coverage are skipped with reasons;
+there is no claim that LOC/NPS/PhenoCam support arbitrary free-text search. General
+sampling prefers underrepresented sources then configured countries among eligible
+groups. It does not promise equal coverage, automatic place disambiguation or geocoding.
+Configured Kumartuli/Durga Puja and Eiffel search leads are not newly verified pairs.
+
+Defaults require complete groups of at least two new observations and no more than
+12 photographs per known physical location across requests. Existing above-cap
+locations are preserved; Harvard already has 14 stored photographs when validation-only
+samples are included, so it receives no additions at the default cap. NPS views of
+one named glacier share a cap. Unknown cross-source physical equivalence still needs
+human review for sampling and independent evaluation splits. Partial image failures
+remain saved/retryable without claiming a complete sequence. Existing sequence IDs
+and membership are retained; expanded groups get deterministic membership suffixes.
+
+The shared HttpClient counts discovery and image requests separately. Discovery has
+its own ceiling, at most half the total request/transfer budget, and provider shares
+when several sources are selected. This leaves retrieval capacity without bypassing
+429 or retry guidance. Preview reports source choices/reasons, physical candidate
+groups, dates, country coverage, counts, request estimates, image-byte ceilings and
+shortfalls. Image estimates remain unknown when source metadata is insufficient.
+No new collection network requests or image downloads were made in this finalization.
+
+#### Inventory, migration and retirement
+
+Initial inventory: **49 files / 13,615,016 bytes** including folder metadata. Inputs
+were the 24-image fixed-pilot manifest, the 24-image schema-1 validation manifest,
+and a user-run Kolkata campaign containing **two** completed Victoria Memorial
+observations and its four-target frozen plan. The two existing Harvard inference
+results referenced the original pilot manifest hash
+`4e9ebe799ea90d29986045bad4ef9436fbbf73c5dab54ec4144c4712d0b333c3`.
+The complete pre-migration collection inventory (45 files, excluding inference/root
+folder metadata) is retained in the unified manifest's migration record.
+
+scripts/migrate_collection.py first ran inventory-only, then copied/verified and
+published, then retired verified originals. It introduces no download or model path.
+All source photographs retained their original bytes. Content SHA-256 filenames
+make collisions detectable and identical physical bytes reusable without merging
+unrelated IDs. Canonical v2 records changed only path; original source dates,
+precision, licensing, provenance and reviews remain intact. Conflicting identities,
+metadata, sequence IDs or destination bytes stop migration instead of being overwritten.
+
+| Consolidated content | Verified count |
+| --- | ---: |
+| Active collected observations | 26 |
+| Retained validation-only observations | 7 |
+| Unique photographs in flat images/ | 33 |
+| Additional preserved contact-sheet PNG | 1 |
+| Accessible sequences | 13 |
+| Legacy validation-ID aliases to canonical IDs | 17 |
+| Historical inference JSON files preserved unchanged | 2 |
+
+The seven validation-only records include two extra Harvard dates, two extra Commons
+photographs and three Digitraffic frames. Their original eligibility/date semantics
+are unchanged. Digitraffic update times were not promoted to capture times. All nine
+collected sequences retain their IDs/membership; four compatible validation sequences
+(S1–S4) retain IDs with canonical member aliases. The unverified Digitraffic S5 and
+original pair/review assessments remain in the archived validation document, outside
+active chronological inference sequences and model inputs.
+
+Original manifests, collection plan, contact-sheet HTML and other non-photo artifacts
+are archived exactly, with checksums, inside legacy_documents. The contact-sheet PNG
+is a flat legacy_assets entry. image_aliases, physical_locations, original collection
+memberships, file inventory and verified legacy_references are also application-owned
+registry metadata. No second live manifest or campaign image directory is required.
+Training/ remains absent. Retirement checked every inventoried original against its
+replacement/archive and removed only those verified files; unknown user files would
+remain. Existing historical inference files were never rewritten.
+
+#### Inference and SFT compatibility
+
+collect_data.resolve_image resolves canonical or verified legacy IDs through the
+unified manifest and checks file integrity. result_registry additionally requires
+saved observation metadata to match, allowing only rights-review updates and path
+changes backed by migration evidence. It handles historical manifest paths without
+editing old result envelopes. The converter uses this same resolver, preserving
+teacher/harness/raw-response/review provenance and exact saved system/user/assistant
+text. No real response or image was approved and no training dataset was generated.
+
+infer.py adds --list-sequences and --sequence all; explicit sequence selection and
+the existing single inference pipeline remain. The harness file/hash, output schema,
+Qwen adapter, model checkpoint and dependencies are unchanged. Source/context text
+remains excluded from ON/OFF requests. All 13 sequences loaded through load_observations
+both before and after copying the unified registry/images to a temporary relocated
+root; both historical inference records resolved there. Temporary relocation copies
+were removed. The unchanged fixed-pilot configuration skipped **all 24** observations
+with **0 discovery requests / 0 image requests / 0 bytes**, retaining all 26 active
+records and their original source metadata.
+
+Actual CLI input inspection in both modes on Harvard and Kolkata passed:
+
+| Pair | Actual images | ON context | OFF context |
+| --- | --- | --- | --- |
+| Harvard 2024 | Two RGB 1296×960 images | March 15 / June 15, recorded qualifiers, 92 calendar days | Opaque aliases, pixels, asserted order and fixed task only |
+| Victoria Memorial | Two RGB 1280×853 images | July 31, 2012 / August 4, 2013, contributor qualifiers, 369 calendar days | Opaque aliases, pixels, asserted order and fixed task only |
+
+No canonical IDs, paths, source descriptions or licensing leaked into those requests.
+The shared temporal-v2 hash remains
+`8eface2d9f7ff38f4b7d833ace0a74dee4b768331a6dcc815ee2fe346610f975`.
+
+One actual cached-model generation completed on the migrated Kolkata pair with
+metadata ON. Local-only/offline flags prevented checkpoint downloads. Initial sandbox
+startup could not see MPS and stopped before generation; execution with MPS access
+then succeeded using Qwen/Qwen3-VL-4B-Instruct revision
+`ebb281ec70b05090aa6165b016eac8ec08e71b17`, MPS float16 / SDPA, Python 3.12.12,
+PyTorch 2.9.1, Transformers 4.57.3 and Pillow 12.0.0.
+
+Saved result:
+[data/inference/20261222T074523161761Z-3e1018d9d664.json](data/inference/20261222T074523161761Z-3e1018d9d664.json).
+Load time **7.43 s**, inference **21.03 s**, **212 generated tokens**, no token-limit
+hit. Both image grids were [1,26,38], with pixel_values_shape [1976,1536]. JSON and
+canonical reference mapping are valid. Generated output contains zero persistent
+elements, zero changes, one uncertainty and suitability **unsuitable**. Its caption:
+“Nighttime carriage scene transitions to twilight bridge view.”
+
+Visual inspection of the existing photographs confirms very different framing:
+one shows carriages at night; the other shows a lit waterside balustrade at twilight.
+No shared structural comparison was established. The model's phrase “different
+locations” is stronger than the source's shared Victoria Memorial association can
+establish; that claim remains unverified. This is a successful functional run and a
+useful example of why named-place metadata is insufficient for viewpoint suitability,
+not an accuracy benchmark or approval of supervision. The output is preserved exactly.
+
+#### Tests and remaining limits
+
+**56 tests pass** in the collection environment: the previous 46 were retained and
+adapted to the new storage/request semantics, plus nine unified-collection tests and
+one historical SFT migration test. Coverage includes the four simple commands,
+query-compatible source selection, best-effort source/country balance, physical caps,
+complete candidate groups (including configurable per-year minima), reserved retrieval
+capacity, resumption-time physical-cap checks, growing manifests, duplicate
+bytes without ID loss, interrupted collection resumption, flat paths, migration
+conflict refusal/recovery, exact archived documents, ID aliases and root relocation.
+Historical SFT conversion retains exact prompts/answers and rejects held images after
+migration; only synthetic approved fixtures are used. No dependency changes.
+
+Limits remain explicit: the configurable scene/tag catalogue is not a universal
+semantic search; category/search availability can fail; source-specific date/rights
+filters and metadata bounds reduce yields. No formal visual registration, worldwide
+geocoder, automatic rights approval or cross-source physical-identity resolver exists.
+New request budgets reserve capacity but do not guarantee completion under retries.
+Large campaigns and sustained provider throughput remain unverified. Only one
+foreground writer is supported. UI, teacher dataset generation, training and formal
+evaluation remain separate phases. No commit, push or merge.
+
+Final audit checked all **49 pre-migration files**: four remain unchanged in place
+(two inference results and two folder metadata files), 34 have byte-identical flat
+image/artifact replacements, and 11 have exact checksum-verified document archives.
+All three now-saved inference results resolve and validate; all 13 sequences load.
+All 18 local documentation links and Git whitespace checks pass. The data root,
+PROJECT.md, credentials and IDE/cache paths remain ignored and untracked. Temporary
+inspection/inventory artifacts were removed after comparison with the durable
+migration inventory. Nothing is staged; dev has seven modified tracked files and
+five new implementation/configuration/test files. No commit, push or merge.
+
+
+### Episode 011 - First functional Time Machine UI
+
+Decision: add a local read-only visual explorer downstream of the existing registry
+and saved inference JSON. Ordinary playback must not depend on the inference
+stack, GPU or live model calls. Collection was running in another terminal; the
+entire real data directory was treated as read-only. No collector, migration,
+inference, approval or training conversion was launched in this episode.
+
+Added scripts/app.py, scripts/ui_viewer.html, environment-ui.yml and tests/test_ui.py.
+Gradio 6.34.0 HTML/js_on_load compatibility and built-in ImageSlider availability
+were checked against official component documentation and the installed package.
+A lightweight HTML range comparator shares browser state with the player, avoiding
+round trips or mismatched date/caption updates. The separate template contains only
+the viewer's HTML/CSS/JavaScript; no frontend build system or extra component package.
+Fresh Conda installation succeeded with Python 3.12.12, Pillow 12.0.0 and Gradio
+6.34.0. Both package inspection and application construction confirmed that PyTorch
+and Transformers are absent and no inference runner/adapter modules are imported.
+Transitive Gradio dependencies resolve at installation; this is not a full lockfile.
+
+Implemented: searchable place/sequence selection; earlier/later capture-date controls;
+keyboard/pointer before-after reveal; ordinal chronological scrubbing; play/pause and
+replay; configurable hold/crossfade timing; synchronized saved captions; persistent
+elements, changes/evidence and uncertainties; Context ON/OFF saved-result selection;
+source/credit/license/date-qualifier details; refresh; responsive desktop/mobile layout.
+Display copies fit without stretching; originals are not modified. The main images
+remain prominent, with the concise explanation beside them or below on narrow screens.
+
+Good saved suitability permits a reveal and smooth crossfade. Limited, unsuitable or
+unknown pairs use separate photographs. Collection rejection prevents blending;
+collection review/alignment remains visibly separate from model analysis. All shown
+AI claims/suitability are labeled not human-verified, including structurally valid
+results. There is no new approval mechanism or confidence score. Crossfades explicitly
+say they are display effects, not captured motion or evidence of intervening changes.
+Reduced-motion preferences disable blending. No geometric image registration.
+
+app.read_catalog validates saved status/contract, reparses raw JSON, compares parsed
+and canonical outputs, and uses result_registry for historical metadata/path/integrity
+checks. Claims join by canonical from/to image IDs plus metadata mode, including pairs
+inside expanded sequences. The latest valid result per pair/mode is selected by saved
+creation time and filename. Invalid/unresolved records are omitted with a notice.
+Missing transitions never receive invented captions; they show Analysis not yet
+available. Missing images have placeholders while available neighbours still render.
+Source dates/location/attribution are read from the registry, separately from AI text.
+Unknown/partial dates retain their precision; timeline spacing represents observation
+order rather than elapsed time. Historical result files require no rewriting.
+
+Refresh reads an atomic manifest snapshot and retains the selected sequence when
+possible. A temporarily unreadable manifest retains the previous session catalogue;
+refresh resets playback. The collector's concurrent additions appeared without code
+changes: browser verification began with 17 sequences / 41 photographs, then refresh
+showed 18 sequences / 49 photographs while preserving the Victoria selection. These
+are observed snapshots, not fixed dataset totals. Only the user's collector wrote data.
+
+Browser playback predecodes frames and uses requestAnimationFrame opacity updates;
+no Python request occurs between frames. Default hold is 3.5 seconds, fade one second.
+Pause freezes progress, resume continues, hidden tabs pause, and the last frame stops.
+Scrubbing retains the selected date when changing viewing mode. The sandboxed iframe
+uses safely encoded JSON/textContent, HTTP(S)-only attribution links and a constrained,
+source-checked resize message. Loopback-only Gradio sharing is disabled; original
+data paths are blocked from generic file serving. In-memory JPEG display copies and
+a temporary external Gradio cache keep the data directory read-only.
+
+#### Verification
+
+**65 automated tests pass**, including all previous 56 and nine UI tests, in both
+the collection and UI environments. New fixtures cover canonical endpoint/mode joins,
+missing transitions, invalid/inconsistent output rejection, suitability/review fields,
+missing-neighbour image fallback, failed refresh/recovery/new sequence discovery,
+historical migration and root relocation, byte-for-byte read-only rendering, safe
+text encoding, partial dates and absence of model-stack imports. All fixture writes
+are confined to temporary synthetic roots, not the running collection.
+
+Actual headless Chrome verification used real Harvard and Kolkata images/results:
+- Images decoded at their expected dimensions; dragging the reveal to 72% changed
+  the visible boundary. Timeline scrubbing selected September 15 correctly.
+- Playback produced intermediate blend frames: after pausing at opacity 0.4999,
+  the paused value remained unchanged; resume produced 30 measured intermediate
+  frames before reaching opacity1. The saved March-to-June caption appeared at that
+  transition; advancing to September cleared it and showed missing analysis with
+  separate photographs. This verifies actual blending, not abrupt replacement.
+- Harvard OFF switched to its different saved caption. Kolkata ON showed its
+  unsuitable comparison and explanation; Kolkata OFF kept the photographs and
+  showed missing analysis. No claims were regenerated or repaired.
+- Refresh retained selection during real concurrent collection. Desktop and 390px
+  mobile layouts worked with no horizontal overflow; responsive iframe sizing was
+  corrected so the explanation panel remains accessible below the photographs.
+- Synthetic limited-suitability and reduced-motion good-pair cases stayed separate
+  during playback. No uncaught browser JavaScript errors in the primary smoke run.
+
+The first sandbox server launch could not bind the loopback port; execution with
+local-server access succeeded. Browser readiness uses DOM/component readiness rather
+than network-idle, since Gradio maintains connections. Temporary Playwright tooling
+used the existing Chrome installation; it is not a project/runtime dependency.
+Screenshots were inspected during verification; temporary browser artifacts and the
+test server are removed/stopped at completion. No data/results were removed.
+
+#### Next milestones and limits
+
+README and ARCHITECTURE now document installation, controls, read-only behavior,
+method boundaries and a simplified implemented/planned end-to-end diagram. PROJECT
+records the current continuity. The dedicated evaluation framework remains a core
+upcoming milestone: configurable benchmark runner, per-example results, aggregate
+summaries, teacher/student and pre/post-training comparisons, metadata ablations and
+investigation of applicable public benchmarks. UI smoke checks are not that framework.
+Context-aware SFT remains the primary training candidate, with alternatives open.
+Teacher supervision, student training, online deployment, GitHub Actions and vLLM
+remain planned. Transformers/PyTorch remains the inference/training stack.
+
+Limits: Chrome/macOS verified only; other browsers/OSs and large collections are
+untested. Selection/refresh validates saved images/results and encodes a whole chosen
+sequence in memory; large datasets may load slowly. Duplicate/expanded source
+sequences remain separately selectable. Most newly collected pairs have no saved
+analysis. Model factual errors remain visible as unverified output, including the
+previous Kolkata location claim. No uploads, edits, exports, voiceover, live inference,
+training, benchmark framework or online deployment. No commit, push or merge.
+
+Final browser rerun after layout fixes passed, with 37 intermediate fade samples
+and a 366px-wide viewer in a 390px viewport. All 18 local documentation links and
+Git whitespace checks pass. The verification server was stopped, and temporary
+browser tooling, synthetic HTML fixtures and screenshots were removed outside the
+repository. The user's collector/data were not altered. Final dev status includes
+seven modified tracked files and nine untracked files (including prior Episode010
+work); index empty, no commit/push/merge. Four new files belong to this UI episode.
+
+
+### Episodes 010–011 closure - User verification and P0 acceptance
+
+The user personally launched the UI, inspected Harvard Forest and Victoria Memorial,
+and accepted the current version as the first functional P0 prototype. No further UI
+development is included in this closure. Many temporal pairs lack saved VLM analysis;
+additional offline inference is needed for complete AI-guided playback. Acceptance
+is functional/product verification, not a claim of model accuracy or complete coverage.
+
+Final user manifest inspection, corroborated by a read-only closure check: **49 images,
+11 locations, 18 temporal sequences, approximately 20 MB collected storage**
+(20,877,783 bytes). Source totals: Commons **20**, PhenoCam **12**, NPS **12**, LOC **5**.
+The embedded 300-new-observation request selected **23** candidates; all 23 are present,
+raising the previous 26 to 49. Recorded shortfall: **277 new observations**. The
+requested 300-image campaign was not achieved. Earlier pilot/migration counts above
+remain historical snapshots, not conflicting current totals.
+
+The saved discovery report records PhenoCam HTTP429 (Retry-After unspecified), Commons
+cirrussearch-too-busy errors and metadata/subject/own-work/rights/rendition rejections,
+LOC ambiguous catalogue years, and catalogue/candidate truncation. NPS discovery is
+restricted to supported published comparison blocks. Source/date/rights/physical caps
+and bounded discovery were retained rather than padding counts with unrelated images.
+
+Future decisions, not implementations: investigate reliable geographical proximity
+metadata, distinguishing site coordinates from actual photograph locations; proximity
+cannot establish visual overlap. Preserve imperfect comparisons for uncertainty-aware
+reasoning and potential training, subject to rights and supervision review. Existing
+PhenoCam camera spacing is only a discovery diversity control.
+
+The dedicated evaluation framework remains fundamental: configurable benchmark runner,
+structured per-example results, aggregate reports, teacher/student and pre/post-training
+comparisons, metadata ablations and investigation of existing public benchmarks.
+Prioritize teacher selection, reviewed supervision generation, multimodal LoRA SFT
+architecture and local training verification before GPU execution. Transformers/PyTorch
+remains the core stack; deployment, GitHub Actions and vLLM are still future work.
+
+README, ARCHITECTURE, the collection plan and local PROJECT are synchronized. The
+architecture diagram distinguishes implemented collection/registry/inference/timed
+JSON/UI/SFT conversion from planned supervision, LoRA SFT, evaluation and deployment.
+This closure changes documentation only; the accepted implementation is retained.
+
+Closure verification: **65/65 automated tests passed** with
+`conda run --no-capture-output -n vlm-time-machine-data python -m unittest discover -s tests -v`.
+Reviewed the complete Episodes010–011 collection/UI/configuration/test/documentation
+diff. All 18 local documentation links and whitespace checks pass; data/results,
+PROJECT.md, credentials, caches and IDE paths remain ignored/untracked. SHA-256
+comparison confirms all **64 existing data files unchanged**, with no added files.
+No collection, live inference, UI development or training ran during closure.
+The user authorized the dev commit titled
+`Complete unified diversified collection and first temporal visualization UI`;
+push remains manual, with no merge into main.

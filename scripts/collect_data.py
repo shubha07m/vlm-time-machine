@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Collect the configured pilot; import load_observations for direct VLM inputs.
+"""Collect fixed or discovered temporal targets; load_observations serves inference.
 
 Single foreground writer. Original validation samples are read-only. Source
 alignment is provisional; collection never grants training approval.
@@ -13,11 +13,13 @@ import hashlib
 import html
 import io
 import json
+import math
 import os
 import re
 import tempfile
 import time
-from datetime import date, datetime, timezone
+from bisect import bisect_left
+from datetime import date, datetime, timedelta, timezone
 from http.client import HTTPException
 from pathlib import Path
 from urllib.error import HTTPError, URLError
@@ -93,7 +95,9 @@ class HttpClient:
         self.opener = opener or build_opener(ProviderRedirects())
         self.sleep, self.clock = sleep, clock
         self.last_request, self.cache, self.blocked = {}, {}, set()
-        self.transferred = self.image_requests = 0
+        self.transferred = self.image_requests = self.requests = self.metadata_requests = self.metadata_bytes = 0
+        self.discovery_by_provider = {}
+        self.discovery_allowances = {}
 
     def get(self, url, *, image=False):
         provider = allowed_url(url)
@@ -104,11 +108,19 @@ class HttpClient:
         cap = self.limits['max_image_bytes' if image else 'max_metadata_bytes']
         attempts = self.limits['max_attempts']
         for attempt in range(attempts):
+            require(self.requests < self.limits.get('max_requests', math.inf), 'Run request limit reached')
+            if not image:
+                require(self.metadata_requests < self.limits.get('max_discovery_requests', math.inf), 'Discovery request budget reached; download reserve preserved')
+                require(self.metadata_bytes < self.limits.get('max_discovery_bytes', math.inf), 'Discovery transfer budget reached')
+                require(self.discovery_by_provider.get(provider, 0) < self.discovery_allowances.get(provider, math.inf), 'Provider discovery share exhausted')
+                self.metadata_requests += 1
+                self.discovery_by_provider[provider] = self.discovery_by_provider.get(provider, 0) + 1
             wait = self.limits['min_request_interval_seconds'] - (
                 self.clock() - self.last_request.get(provider, -1e20))
             if wait > 0:
                 self.sleep(wait)
             self.last_request[provider] = self.clock()
+            self.requests += 1
             if image:
                 self.image_requests += 1
             try:
@@ -121,10 +133,15 @@ class HttpClient:
                     body = bytearray()
                     while True:
                         remaining = min(cap - len(body), self.limits['max_download_bytes'] - self.transferred)
+                        if not image:
+                            remaining = min(remaining, self.limits.get('max_discovery_bytes', math.inf) - self.metadata_bytes)
                         chunk = response.read(min(65536, max(0, remaining) + 1))
                         if not chunk:
                             break
                         self.transferred += len(chunk)
+                        if not image:
+                            self.metadata_bytes += len(chunk)
+                            require(self.metadata_bytes <= self.limits.get('max_discovery_bytes', math.inf), 'Discovery transfer budget reached')
                         body.extend(chunk)
                         require(len(body) <= cap, 'Response exceeds per-file byte limit')
                         require(self.transferred <= self.limits['max_download_bytes'], 'Run transfer limit reached')
@@ -151,7 +168,10 @@ class HttpClient:
             data = json.loads(self.get(url))
         except (UnicodeError, json.JSONDecodeError) as error:
             raise CollectionError('Expected JSON; received invalid response or HTML challenge') from error
-        require(not isinstance(data, dict) or 'error' not in data, 'Provider returned an API error')
+        if isinstance(data, dict) and 'error' in data:
+            error = data['error']
+            code = error.get('code', 'unknown') if isinstance(error, dict) else 'unknown'
+            raise CollectionError(f'Provider API error: {code}')
         return data
 
     def text(self, url):
@@ -199,11 +219,17 @@ def selection_signature(source, target):
 
 def read_config(path):
     """Validate the small supported source schema before creating any output."""
-    config = json.loads(Path(path).read_text())
+    return validate_config(json.loads(Path(path).read_text()))
+
+
+def validate_config(config):
+    """Validate fixed targets or bounded elastic discovery settings."""
     require(config.get('schema_version') == 1, 'Unsupported config schema')
     safe_name(config['campaign_id'])
     require(isinstance(config.get('user_agent'), str) and '\n' not in config['user_agent'], 'Invalid User-Agent')
     limits = config['limits']
+    if 'max_requests' in limits:
+        require(type(limits['max_requests']) is int and limits['max_requests'] > 0, 'Invalid request limit')
     for key in ('max_images', 'max_download_bytes', 'max_data_bytes', 'max_image_bytes',
                 'max_metadata_bytes', 'max_pixels', 'min_short_edge', 'timeout_seconds', 'max_attempts'):
         require(type(limits.get(key)) is int and limits[key] > 0, f'Invalid limit: {key}')
@@ -212,6 +238,45 @@ def read_config(path):
     delays = limits['retry_delays_seconds']
     require(len(delays) >= limits['max_attempts'] - 1 and all(0 <= x <= 60 for x in delays), 'Invalid retry delays')
     require(config.get('training_approved') is False, 'Collection does not approve training')
+    require(config.get('mode', 'fixed') in ('fixed', 'elastic'), 'Unknown collection mode')
+    if config.get('mode') == 'elastic':
+        settings = config['elastic']
+        for key in ('max_locations', 'images_per_location', 'interval_days', 'max_catalog_pages', 'max_candidates'):
+            require(type(settings.get(key)) is int and settings[key] > 0, f'Invalid elastic setting: {key}')
+        require(type(settings.get('min_observations', 2)) is int and
+                settings['images_per_location'] >= settings.get('min_observations', 2) >= 2, 'Temporal collection needs at least two images')
+        require(settings.get('max_images_per_physical_location', 12) >= settings['images_per_location'], 'Per-location sampling exceeds physical-location cap')
+        require(type(settings['nearest_day_tolerance']) is int and settings['nearest_day_tolerance'] >= 0, 'Invalid date tolerance')
+        distance = settings['min_location_distance_km']
+        require(type(distance) in (int, float) and math.isfinite(distance) and distance >= 0, 'Invalid location distance')
+        require(date.fromisoformat(settings['start_date']) <= date.fromisoformat(settings['end_date']), 'Reversed date range')
+        names = [s['source'] for s in config['sources']]
+        require(names and len(names) == len(set(names)) and all(n in RENDITIONS for n in names), 'Unknown/duplicate elastic source')
+        for source in config['sources']:
+            name = source['source']
+            require(source['rendition'] == RENDITIONS[name], 'Unsupported source rendition')
+            if name == 'phenocam':
+                require(source['expected_license'] == 'CC BY 4.0', 'Unsupported PhenoCam rights')
+                require(allowed_url(source['catalog_url']) == name and urlsplit(source['catalog_url']).path == '/api/cameras/', 'Expected PhenoCam camera catalogue URL')
+            elif name == 'commons':
+                require(source['api_url'] == 'https://commons.wikimedia.org/w/api.php', 'Expected Commons API')
+            elif name == 'loc':
+                require(source['catalog_url'] == 'https://www.loc.gov/collections/harris-ewing/', 'Only verified Harris & Ewing discovery is supported')
+            else:
+                require(allowed_url(source['source_page']) == 'nps' and urlsplit(source['source_page']).path.endswith('.htm'), 'Expected NPS comparison page')
+        subjects = settings.get('subjects', [])
+        require(isinstance(subjects, list), 'Expected subject list')
+        seen = set()
+        for subject in subjects:
+            safe_name(subject['id'])
+            require(subject['id'] not in seen and isinstance(subject['name'], str) and subject['name'].strip(), 'Duplicate/empty physical subject')
+            seen.add(subject['id'])
+            require(subject.get('sources') and all(n in ('commons', 'loc') for n in subject['sources']), 'Subject discovery supports Commons/LOC')
+            for key in ('country', 'region', 'city', 'query', 'category'):
+                require(isinstance(subject.get(key, ''), str), 'Invalid subject field: ' + key)
+        for key in ('country', 'region', 'city', 'query'):
+            require(isinstance(settings.get(key, ''), str), 'Invalid preference: ' + key)
+        return config
     names, keys, total = set(), set(), 0
     for source in config['sources']:
         name = source['source']
@@ -264,6 +329,11 @@ def discover_phenocam(source, target, client):
     require(len(camera) == 1 and camera[0]['Sitename'] == source['location_id'], 'Camera identity mismatch')
     camera = camera[0]
     entries = client.json(source['discovery_url'])
+    return phenocam_record(source, target, camera, entries)
+
+
+def phenocam_record(source, target, camera, entries):
+    """Validate a midday filename and build the same provenance in either mode."""
     wanted = date.fromisoformat(target)
     nearby = sorted((abs((date.fromisoformat(x['imgdate']) - wanted).days), x['imgdate'], x['imgpath']) for x in entries)
     require(nearby and nearby[0][0] <= source['nearest_day_tolerance'], f'No midday observation near {target}')
@@ -490,13 +560,97 @@ def build_sequences(images, previous):
 
 
 def manifest_for(images, campaign_id, previous, limits):
-    locations = {}
+    """Update one registry while retaining prior sequence memberships and provenance."""
+    locations = {x['id']: x for x in previous.get('locations', [])}
     for row in images:
         locations.setdefault(row['location_id'], dict(id=row['location_id'], name=row['location_name'], coordinates=row.get('coordinates')))
-    sequences, warnings = build_sequences(images, previous)
+    generated, warnings = build_sequences(images, previous)
+    sequences = {x['id']: copy.deepcopy(x) for x in previous.get('sequences', [])}
+    for sequence in generated:
+        old = sequences.get(sequence['id'])
+        if old and old['image_ids'] != sequence['image_ids']:
+            sequence['id'] += '-' + digest(json.dumps(sequence['image_ids']).encode())[:12]
+        sequences.setdefault(sequence['id'], sequence)
     image_limits = {k: limits[k] for k in ('max_image_bytes', 'max_pixels', 'min_short_edge')}
-    return dict(schema_version=2, campaign_id=campaign_id, updated_at=now(), image_limits=image_limits,
-                locations=list(locations.values()), images=images, sequences=sequences), warnings
+    # Existing images remain loadable when a later request uses stricter download limits.
+    for key, value in previous.get('image_limits', {}).items():
+        image_limits[key] = min(value, image_limits[key]) if key == 'min_short_edge' else max(value, image_limits[key])
+    result = copy.deepcopy(previous)
+    result.update(schema_version=2, storage_version=1, campaign_id='unified', updated_at=now(), image_limits=image_limits,
+                  locations=list(locations.values()), images=images, sequences=list(sequences.values()))
+    return result, warnings
+
+
+def store_image(root, data, extension):
+    """Publish exact bytes at a flat content-addressed path; never overwrite conflicts."""
+    root = Path(root).resolve()
+    path = within(root, root / 'collected/images' / (digest(data) + '.' + extension))
+    if path.exists():
+        require(path.read_bytes() == data, 'Content-addressed destination conflicts with source bytes')
+    else:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        fd, temporary = tempfile.mkstemp(prefix='.download-', suffix='.part', dir=path.parent)
+        try:
+            with os.fdopen(fd, 'wb') as stream:
+                stream.write(data)
+                stream.flush()
+                os.fsync(stream.fileno())
+            os.replace(temporary, path)
+        finally:
+            if os.path.exists(temporary):
+                os.unlink(temporary)
+    return path.relative_to(root / 'collected').as_posix()
+
+
+def resolve_image(data_root, image_id, *, observation=None, manifest=None):
+    """Resolve canonical/legacy IDs through the registry and verify the actual bytes."""
+    root = Path(data_root).expanduser().resolve()
+    manifest = manifest or json.loads((root / 'collected/manifest.json').read_text())
+    canonical = manifest.get('image_aliases', {}).get(image_id, image_id)
+    index = {r['id']: r for r in manifest['images'] + manifest.get('retained_images', [])}
+    require(canonical in index, 'Unresolved image reference: ' + image_id)
+    record = index[canonical]
+    if observation is not None:
+        require(observation['id'] == image_id and all(record[k] == observation[k] for k in ('sha256', 'bytes', 'width', 'height')),
+                'Historical image identity/integrity conflict')
+    filename, _ = validate_local(record, root / 'collected', root, manifest['image_limits'])
+    return record, filename
+
+
+def result_registry(result, data_root):
+    """Resolve an unchanged historical result; only recorded path relocation is allowed."""
+    root = Path(data_root).expanduser().resolve()
+    relative = result['manifest']['path']
+    require(not Path(relative).is_absolute(), 'Manifest path must be data-root relative')
+    original = within(root, root / relative)
+    unified = root / 'collected/manifest.json'
+    manifest_path = unified if unified.exists() else original
+    manifest_bytes = manifest_path.read_bytes()
+    manifest = json.loads(manifest_bytes)
+    require(manifest.get('schema_version') == 2, 'Expected collection manifest v2')
+    if manifest.get('storage_version') != 1:
+        require(original == manifest_path, 'Unresolved historical manifest')
+    snapshots = manifest.get('legacy_documents', {})
+    snapshot = snapshots.get(relative)
+    relocated = snapshot and snapshot['sha256'] == result['manifest']['sha256']
+    historical = json.loads(snapshot['text']) if relocated else None
+    index = {r['id']: r for r in manifest['images']}
+    require(len(index) == len(manifest['images']), 'Duplicate manifest image IDs')
+    ignore = ('path', 'training_status', 'training_review')
+    unchanged = lambda row: {k: v for k, v in row.items() if k not in ignore}
+    for row in result['observations']:
+        require(row['id'] in index, 'Unresolved image reference')
+        stored = index[row['id']]
+        require(unchanged(row) == unchanged(stored), 'Image metadata changed since inference')
+        if row['path'] != stored['path'] or original != manifest_path:
+            old = next((r for r in (historical or {}).get('images', []) if r['id'] == row['id']), None)
+            recorded = dict(manifest_path=relative, manifest_sha256=result['manifest']['sha256'],
+                            image_id=row['id'], path=row['path'], sha256=row['sha256'])
+            require(recorded in manifest.get('legacy_references', []) or
+                    old is not None and unchanged(old) == unchanged(row) and old['path'] == row['path'],
+                    'Unrecorded historical image relocation')
+        validate_local(stored, manifest_path.parent, root, manifest['image_limits'])
+    return manifest_path, manifest_bytes, manifest
 
 
 def validate_record(record, *, require_capture=True):
@@ -504,7 +658,7 @@ def validate_record(record, *, require_capture=True):
     for field in ('id', 'source_id', 'location_id', 'rendition', 'source_page', 'metadata_url',
                   'download_url', 'creator', 'license', 'license_url', 'license_evidence_url'):
         require(bool(record.get(field)), f'Missing metadata: {field}')
-    require(record['source'] in DISCOVER and record['training_status'] == 'hold', 'Unsupported source/training status')
+    require(record['source'] in DISCOVER and record['training_status'] in ('hold', 'approved', 'rejected'), 'Unsupported source/training status')
     safe_name(record['id'])
     safe_name(record['location_id'])
     require(allowed_url(record['download_url']) == record['source'], 'Image URL belongs to another provider')
@@ -521,7 +675,7 @@ def validate_record(record, *, require_capture=True):
             capture_interval(info)
 
 
-def collect(config, data_root, client=None):
+def collect(config, data_root, client=None, *, planned_records=None):
     """Return a summary, retaining partial successes; never launch sources outside config."""
     root = Path(data_root).expanduser().resolve()
     output = within(root, root / 'collected')
@@ -530,23 +684,22 @@ def collect(config, data_root, client=None):
     client = client or HttpClient(config)
     previous = json.loads(manifest_path.read_text()) if manifest_path.exists() else {}
     if previous:
-        require(previous.get('schema_version') == 2 and previous.get('campaign_id') == config['campaign_id'], 'Existing manifest belongs to another schema/campaign')
+        require(previous.get('schema_version') == 2, 'Unsupported existing manifest schema')
+        require(previous.get('storage_version') == 1, 'Migrate the existing dataset before adding observations')
         require(len({r['id'] for r in previous['images']}) == len(previous['images']), 'Duplicate manifest IDs')
     sample_path = within(root, root / 'inference_test' / 'manifest.json')
     samples = json.loads(sample_path.read_text()).get('images', []) if sample_path.exists() else []
     images, errors = [], []
     summary = dict(downloaded=0, reused=0, skipped=0, failed=0, failures=errors)
-    configured_keys = {target_key(s, t) for s in config['sources'] for t in targets(s)}
-    require(all(r.get('target_key') in configured_keys for r in previous.get('images', [])), 'Existing campaign has targets absent from config; use a separate data root')
     for row in previous.get('images', []):
-        try:
-            validate_record(row)
-            validate_local(row, output, root, limits)
-            images.append(row)
-        except (CollectionError, OSError, KeyError, ValueError) as error:
-            print(f'RECHECK {row.get("id", "unknown")}: {error}', flush=True)
-    require(len(images) <= limits['max_images'], 'Existing manifest exceeds image cap')
-    require(sum(r['bytes'] for r in images) <= limits['max_data_bytes'], 'Existing manifest exceeds referenced-image budget')
+        validate_record(row)
+        validate_local(row, output, root, previous.get('image_limits', limits))
+        images.append(row)
+    stored_rows = images + previous.get('retained_images', []) + previous.get('legacy_assets', [])
+    stored_bytes = sum({r['path']: r['bytes'] for r in stored_rows}.values())
+    stored_hashes = {r['sha256'] for r in stored_rows}
+    require(stored_bytes <= limits['max_data_bytes'], 'Existing image storage exceeds configured limit')
+    added = 0
     sources = sorted(config['sources'], key=lambda s: s.get('priority', 0))
     for source in sources:
         for target in targets(source):
@@ -558,59 +711,73 @@ def collect(config, data_root, client=None):
                     summary['skipped'] += 1
                     print(f'SKIP {key}: validated local image', flush=True)
                     continue
-                require(len(images) < limits['max_images'], 'Campaign image limit reached')
+                require(added < limits['max_images'], 'New-observation count limit reached')
+                if planned_records is not None and planned_records[key]['id'] not in {r['id'] for r in images}:
+                    # Another request may have added images since this plan was frozen.
+                    place = physical_location(planned_records[key])
+                    occupied = sum((previous.get('physical_locations', {}).get(r['id']) or physical_location(r)) == place
+                                   for r in images + previous.get('retained_images', []))
+                    require(occupied < config['elastic'].get('max_images_per_physical_location', 12),
+                            'Physical-location image limit reached; frozen plan cannot add this observation')
                 record = reuse_sample(source, target, samples, sample_path.parent, root, limits)
+                if record and planned_records is not None and record['id'] != planned_records[key]['id']:
+                    record = None
+                if record and planned_records is not None:
+                    # Reuse verified pixels while retaining this plan's exact source context.
+                    local = {k: record[k] for k in ('path', 'bytes', 'sha256', 'width', 'height', 'retrieved_at')}
+                    record = dict(copy.deepcopy(planned_records[key]), **local)
                 if record:
                     validate_record(record)
                     action = 'reused'
                 else:
                     try:
-                        record = DISCOVER[source['source']](source, target, client)
+                        record = (copy.deepcopy(planned_records[key]) if planned_records is not None
+                                  else DISCOVER[source['source']](source, target, client))
+                        require(record['target_key'] == key and record['selection_signature'] == selection_signature(source, target), 'Discovery plan target mismatch')
                     except (KeyError, IndexError, TypeError) as error:
                         raise CollectionError(f'{source["source"]}: metadata shape changed ({type(error).__name__})') from error
                     validate_record(record)
-                    require(record['id'] not in {r['id'] for r in images}, 'Two targets selected the same observation')
+                    duplicate_id = next((r for r in images if r['id'] == record['id']), None)
+                    if duplicate_id:
+                        require(all(duplicate_id.get(k) == record.get(k) for k in ('source', 'source_id', 'rendition', 'capture', 'license', 'license_url')),
+                                'Conflicting metadata for existing image identity')
+                        summary['skipped'] += 1
+                        continue
                     data = client.get(record['download_url'], image=True)
                     details = inspect_image(data, limits)
                     record.update({k: details[k] for k in ('bytes', 'sha256', 'width', 'height')})
                     record['retrieved_at'] = now()
-                    duplicate = next((r for r in images if r['sha256'] == details['sha256']), None)
-                    if duplicate:
-                        record['path'] = duplicate['path']
-                    else:
-                        # A valid pre-existing path is never overwritten with different bytes.
-                        path = within(root, output / source['source'] / safe_name(record['location_id']) / (record['id'] + '.' + details['extension']))
-                        if path.exists():
-                            require(path.is_file() and path.stat().st_size == len(data) and digest(path.read_bytes()) == details['sha256'], 'Existing destination differs; review it before retrying')
-                        else:
-                            require(sum(r['bytes'] for r in images) + len(data) <= limits['max_data_bytes'], 'Stored-image budget exceeded')
-                            path.parent.mkdir(parents=True, exist_ok=True)
-                            fd, temporary = tempfile.mkstemp(prefix='.download-', suffix='.part', dir=path.parent)
-                            try:
-                                with os.fdopen(fd, 'wb') as stream:
-                                    stream.write(data)
-                                os.replace(temporary, path)
-                            finally:
-                                if os.path.exists(temporary):
-                                    os.unlink(temporary)
-                        record['path'] = Path(os.path.relpath(path, output)).as_posix()
+                    unique_bytes = 0 if details['sha256'] in stored_hashes else len(data)
+                    require(stored_bytes + unique_bytes <= limits['max_data_bytes'], 'Stored-image budget exceeded')
+                    record['path'] = store_image(root, data, details['extension'])
+                    stored_bytes += unique_bytes
                     action = 'downloaded'
                 require(record['id'] not in {r['id'] for r in images}, 'Duplicate image identity')
-                require(sum(r['bytes'] for r in images) + record['bytes'] <= limits['max_data_bytes'], 'Referenced-image budget exceeded')
+                if action == 'reused':
+                    filename = within(root, (output / record['path']).resolve())
+                    data = filename.read_bytes()
+                    details = inspect_image(data, limits)
+                    unique_bytes = 0 if record['sha256'] in stored_hashes else len(data)
+                    require(stored_bytes + unique_bytes <= limits['max_data_bytes'], 'Stored-image budget exceeded')
+                    record['path'] = store_image(root, data, details['extension'])
+                    stored_bytes += unique_bytes
                 candidate_images = images + [record]
                 manifest, _ = manifest_for(candidate_images, config['campaign_id'], previous, limits)
                 atomic_json(manifest_path, manifest)
                 images = candidate_images
+                stored_hashes.add(record['sha256'])
                 summary[action] += 1
+                added += 1
                 print(f'{action.upper()} {key}', flush=True)
             except (CollectionError, OSError, ValueError) as error:
                 errors.append(dict(target=key, reason=str(error)))
                 print(f'FAILED {key}: {error}', flush=True)
     manifest, warnings = manifest_for(images, config['campaign_id'], previous, limits)
     atomic_json(manifest_path, manifest)
-    summary.update(failed=len(errors), images=len(images), sequences=len(manifest['sequences']),
+    summary.update(failed=len(errors), images=len(images), new_observations=added, sequences=len(manifest['sequences']),
                    warnings=warnings, image_requests=client.image_requests,
-                   transferred_bytes=client.transferred, manifest=str(manifest_path))
+                   requests=vars(client).get('requests', 0), discovery_requests=vars(client).get('metadata_requests', 0),
+                   download_requests=client.image_requests, transferred_bytes=client.transferred, manifest=str(manifest_path))
     return summary
 
 
@@ -618,7 +785,7 @@ def load_observations(manifest_path, *, sequence_id=None, location_id=None):
     """Load a sequence/location into RGB PIL images plus trusted metadata/review flags.
 
     Returns {location, sequences, observations:[{metadata, image}]}. The complete
-    data root (collected + referenced validation samples) is the portable unit.
+    unified data root (manifest + flat images) is the portable unit.
     """
     require((sequence_id is None) != (location_id is None), 'Select exactly one sequence or location')
     path = Path(manifest_path).resolve()
@@ -649,17 +816,543 @@ def load_observations(manifest_path, *, sequence_id=None, location_id=None):
     return dict(location=location, sequences=sequences, observations=observations)
 
 
-def main(argv=None):
+def sample_dates(entries, settings, cap):
+    """Choose unique nearest midday dates on a start-anchored grid; omit lone years."""
+    start, end = (date.fromisoformat(settings[k]) for k in ('start_date', 'end_date'))
+    available = sorted({date.fromisoformat(row['imgdate']) for row in entries
+                        if start <= date.fromisoformat(row['imgdate']) <= end})
+    selected = []
+    wanted = start
+    while wanted <= end:
+        index = bisect_left(available, wanted)
+        nearby = sorted((abs((available[i] - wanted).days), available[i], i)
+                        for i in (index - 1, index) if 0 <= i < len(available))
+        if nearby and nearby[0][0] <= settings['nearest_day_tolerance']:
+            selected.append(available.pop(nearby[0][2]).isoformat())
+        if (end - wanted).days < settings['interval_days']:
+            break
+        wanted += timedelta(days=settings['interval_days'])
+    # The existing manifest groups PhenoCam by camera/year. Never plan singletons.
+    result = []
+    for year in sorted({day[:4] for day in selected}):
+        group = sorted(day for day in selected if day[:4] == year)[:cap - len(result)]
+        if len(group) >= settings.get('min_observations', 2):
+            result.extend(group)
+    return result
+
+
+def site_distance(a, b):
+    """Great-circle kilometres for approximate catalogue location diversity only."""
+    lat1, lat2 = math.radians(a['Lat']), math.radians(b['Lat'])
+    dlat, dlon = lat2 - lat1, math.radians(b['Lon'] - a['Lon'])
+    value = math.sin(dlat / 2) ** 2 + math.cos(lat1) * math.cos(lat2) * math.sin(dlon / 2) ** 2
+    return 6371 * 2 * math.asin(math.sqrt(min(1, max(0, value))))
+
+
+def phenocam_catalog_url(base, link):
+    """Normalize the official API's HTTP pagination links without requesting HTTP."""
+    parts = urlsplit(urljoin(base, link))
+    if parts.scheme == 'http' and parts.netloc == 'phenocam.nau.edu' and parts.path == '/api/cameras/':
+        parts = parts._replace(scheme='https')
+    url = parts.geturl()
+    require(allowed_url(url) == 'phenocam' and parts.path == '/api/cameras/' and not parts.fragment,
+            'Unexpected catalogue pagination URL')
+    return url
+
+
+def discover_phenocam_elastic(config, client):
+    """Metadata-only bounded camera discovery; freeze exact records for later reuse."""
+    settings, template = config['elastic'], config['sources'][0]
+    url, seen, cameras, issues = template['catalog_url'], set(), {}, []
+    for _ in range(settings['max_catalog_pages']):
+        if not url:
+            break
+        require(url not in seen, 'Repeated catalogue pagination URL')
+        require(allowed_url(url) == 'phenocam' and urlsplit(url).path == '/api/cameras/', 'Unexpected catalogue pagination URL')
+        seen.add(url)
+        page = client.json(url)
+        require(isinstance(page, dict) and isinstance(page.get('results'), list), 'Camera catalogue shape changed')
+        for camera in page['results']:
+            site = safe_name(camera['Sitename'])
+            if site in cameras:
+                require(cameras[site] == camera, 'Conflicting duplicate camera metadata')
+            cameras[site] = camera
+        url = phenocam_catalog_url(url, page['next']) if page.get('next') else None
+    expanded = copy.deepcopy(config)
+    expanded['sources'] = []
+    records, chosen, locations = {}, [], []
+    inspected = 0
+    for site, camera in sorted(cameras.items()):
+        remaining = config['limits']['max_images'] - len(records)
+        if len(chosen) >= settings['max_locations'] or remaining < 2 or inspected >= settings['max_candidates']:
+            break
+        inspected += 1
+        try:
+            text = json.dumps(camera, ensure_ascii=False).casefold()
+            if any(settings.get(k) and settings[k].casefold() not in text for k in ('country', 'region', 'city', 'query')):
+                continue
+            require(all(type(camera.get(k)) in (int, float) and math.isfinite(camera[k])
+                        and abs(camera[k]) <= bound for k, bound in (('Lat', 90), ('Lon', 180))), 'Missing/invalid site coordinates')
+            if any(site_distance(camera, other) < settings['min_location_distance_km'] for other in chosen):
+                continue
+            source = {k: v for k, v in template.items() if k != 'catalog_url'}
+            source.update(location_id=site, location_name=site,
+                          metadata_url='https://phenocam.nau.edu/api/cameras/?' + urlencode({'Sitename__iexact': site, 'format': 'json'}),
+                          discovery_url=f'https://phenocam.nau.edu/api/middayimages/{site}/?format=json',
+                          source_page=f'https://phenocam.nau.edu/webcam/sites/{site}/',
+                          nearest_day_tolerance=0, tie_break='earlier_date_then_source_id')
+            entries = client.json(source['discovery_url'])
+            require(isinstance(entries, list), 'Midday index shape changed')
+            dates = sample_dates(entries, settings, min(settings['images_per_location'], remaining))
+            if not dates:
+                issues.append(dict(location=site, reason='No two sampled dates in a shared year'))
+                continue
+            source.update(target_dates=dates, max_images=len(dates))
+            proposed = [phenocam_record(source, day, camera, entries) for day in dates]
+            for row in proposed:
+                validate_record(row)
+            require(len({r['id'] for r in proposed}) == len(proposed), 'Duplicate selected observation')
+            records.update({r['target_key']: r for r in proposed})
+            chosen.append(camera)
+            expanded['sources'].append(source)
+            locations.append(dict(location_id=site, dates=dates, images=len(dates),
+                                  sequences=[dict(id=f'phenocam-{site}-{year}',
+                                                  image_ids=[r['id'] for r in proposed if r['capture']['value'].startswith(year)])
+                                             for year in sorted({d[:4] for d in dates})]))
+        except (CollectionError, KeyError, TypeError, ValueError) as error:
+            issues.append(dict(location=site, reason=str(error)))
+            if 'phenocam' in getattr(client, 'blocked', set()):
+                break
+    report = dict(mode='elastic', source='phenocam', requested_max_images=config['limits']['max_images'],
+                  proposed_images=len(records), proposed_locations=len(locations), locations=locations,
+                  estimated_image_bytes=None, image_bytes_upper_bound=len(records) * config['limits']['max_image_bytes'],
+                  max_data_bytes=config['limits']['max_data_bytes'], max_download_bytes=config['limits']['max_download_bytes'],
+                  catalogue_truncated=bool(url), cameras_inspected=inspected, issues=issues,
+                  shortfall=config['limits']['max_images'] - len(records))
+    return dict(schema_version=1, request=config, expanded_config=expanded, records=records, report=report)
+
+
+def source_context(record, text, *, license_name, license_url):
+    """Keep source narrative separate from capture metadata and generated answers."""
+    record['contextual_text'] = [dict(kind='source_description', text=clean_text(text),
+        source_url=record['source_page'], revision_url=record.get('source_revision_url'),
+        retrieved_at=now(), license=license_name, license_url=license_url,
+        uncertainty='Source assertion; not verified visual evidence or a supervision target.')]
+    return record
+
+
+def subject_matches(subject, settings):
+    """Preferences filter configured places; they are not inferred geolocation."""
+    return all(not settings.get(k) or settings[k].casefold() in subject.get(k, '').casefold()
+               for k in ('country', 'region', 'city'))
+
+
+def archive_sample(rows, settings, cap):
+    """Retain disjoint date intervals separated by the requested minimum day gap."""
+    start, end = (date.fromisoformat(settings[k]) for k in ('start_date', 'end_date'))
+    selected, identities = [], set()
+    for row in sorted(rows, key=lambda r: (capture_interval(r['capture'])[0], r['id'])):
+        low, high = capture_interval(row['capture'])
+        if low < start or high > end or row['id'] in identities:
+            continue
+        if selected and (low - capture_interval(selected[-1]['capture'])[1]).days < settings['interval_days']:
+            continue
+        selected.append(row)
+        identities.add(row['id'])
+        if len(selected) >= cap:
+            break
+    return selected if len(selected) >= 2 else []
+
+
+def commons_candidate(source, subject, page, metadata_url):
+    """Accept only explicit own-work CC photographs with unambiguous source dates."""
+    info, revision = page['imageinfo'][0], page['revisions'][0]
+    meta = info['extmetadata']
+    value = lambda key: clean_text(meta.get(key, {}).get('value', ''))
+    wiki = revision['slots']['main']['*']
+    require(info.get('mime') == 'image/jpeg' and info.get('thumbwidth') == 1280, 'Unsupported photo rendition')
+    require(re.search(r'\{\{\s*Information\s*\|', wiki, re.I) and
+            re.search(r'\|\s*source\s*=\s*\{\{own\}\}', wiki, re.I) and
+            not re.search(r'\{\{\s*(?:artwork|photograph)\b', wiki, re.I), 'Not an explicit own-work photograph')
+    license_name = value('LicenseShortName')
+    match = re.fullmatch(r'CC BY(-SA)? ([1-4]\.0|2\.5)', license_name)
+    require(match is not None, 'Unsupported/ambiguous photograph license')
+    license_template = 'cc-by' + ('-sa' if match[1] else '') + '-' + match[2]
+    licenses = re.findall(r'\{\{\s*self\s*\|\s*([^{}]+)\}\}', wiki, re.I)
+    require(len(licenses) == 1 and licenses[0].strip().lower() == license_template,
+            'Photograph license needs individual review')
+    raw = value('DateTimeOriginal')
+    dated = re.fullmatch(r'(\d{4}(?:-\d{2}(?:-\d{2})?)?)(?:[ T]\d{2}:\d{2}:\d{2})?', raw)
+    require(dated is not None, 'Missing/ambiguous capture date; upload date is not a substitute')
+    date_field = re.search(r'\|\s*date\s*=\s*([^\n|}]+)', wiki, re.I)
+    require(date_field is not None and date_field[1].strip() == raw, 'Capture-date sources disagree')
+    require(subject['name'].casefold() in (page['title'] + ' ' + value('ImageDescription')).casefold(),
+            'Named physical subject absent from title/description')
+    revision_url = 'https://commons.wikimedia.org/w/index.php?oldid=' + str(revision['revid'])
+    target = dict(page_id=page['pageid'], source_page=info['descriptionurl'], expected_capture_date=dated[1],
+                  expected_license=license_name, creator=value('Artist'), reviewed_revision_url=revision_url)
+    record = base_record(source, target, page['pageid'], info['thumburl'],
+        capture(dated[1], raw, revision_url, 'Contributor-asserted capture date; timezone unknown.'),
+        value('Artist'), value('Credit'), license_name, value('LicenseUrl'), revision_url)
+    record.update(source_page=info['descriptionurl'], source_revision_url=revision_url,
+                  metadata_url=metadata_url, title=page['title'], discovery_target=target,
+                  rights_notes='Own-work CC claim cross-checked against file revision; depicted works, people and actual viewpoint still require review. Training hold.')
+    return source_context(record, value('ImageDescription'), license_name='Commons description text: CC BY-SA 4.0; embedded material may differ',
+                          license_url='https://commons.wikimedia.org/wiki/Commons:Licensing')
+
+
+def discover_commons_elastic(source, subject, config, client, issues):
+    """Bounded official category/search pagination; never follow image URLs here."""
+    settings = config['elastic']
+    params = dict(action='query', prop='imageinfo|revisions', iiprop='url|size|mime|extmetadata',
+                  iiurlwidth=1280, rvprop='ids|content', rvslots='main', format='json')
+    if subject.get('category'):
+        params.update(generator='categorymembers', gcmtitle='Category:' + subject['category'].removeprefix('Category:'), gcmtype='file', gcmlimit=10)
+    else:
+        query = subject.get('query') or ' '.join(filter(None, (subject['name'], subject.get('city'), subject.get('country'))))
+        params.update(generator='search', gsrsearch=query, gsrnamespace=6, gsrlimit=10)
+    rows, seen, continuation, visited = [], set(), {}, set()
+    for _ in range(settings['max_catalog_pages']):
+        url = source['api_url'] + '?' + urlencode(dict(params, **continuation))
+        require(url not in visited, 'Repeated Commons pagination')
+        visited.add(url)
+        data = client.json(url)
+        for page in data.get('query', {}).get('pages', {}).values():
+            if page['pageid'] in seen:
+                continue
+            if len(seen) >= settings['max_candidates']:
+                break
+            seen.add(page['pageid'])
+            try:
+                row = commons_candidate(source, subject, page, url)
+                validate_record(row)
+                rows.append(row)
+            except (CollectionError, KeyError, TypeError, ValueError, IndexError) as error:
+                issues.append(dict(source='commons', item=page.get('pageid'), reason=str(error)))
+        continuation = data.get('continue', {})
+        require(set(continuation) <= {'continue', 'gcmcontinue', 'gsroffset'}, 'Unexpected Commons continuation')
+        if not continuation or len(seen) >= settings['max_candidates']:
+            break
+    if continuation:
+        issues.append(dict(source='commons', location=subject['id'], reason='Catalogue/candidate bound reached; discovery truncated'))
+    return rows
+
+
+def discover_loc_elastic(source, subject, config, client, issues):
+    """Search the verified Harris & Ewing collection; retain exact catalogue years."""
+    settings, rows, seen = config['elastic'], [], set()
+    query = subject.get('query') or subject['name']
+    for number in range(1, settings['max_catalog_pages'] + 1):
+        url = source['catalog_url'] + '?' + urlencode(dict(fo='json', q=query, c=10, sp=number))
+        data = client.json(url)
+        for candidate in data.get('results', []):
+            item = candidate.get('item', {})
+            identity = str(item.get('id', ''))
+            if identity in seen:
+                continue
+            if len(seen) >= settings['max_candidates']:
+                break
+            seen.add(identity)
+            try:
+                safe_name(identity)
+                require(subject['name'].casefold() in candidate.get('title', '').casefold(), 'Named physical subject absent from title')
+                raw = item.get('created_published', '')
+                match = re.fullmatch(r'\[?(\d{4})\]?\.?', raw.strip())
+                require(match is not None, 'Ambiguous catalogue year; normalized search date ignored')
+                target = dict(item_id=identity, capture_year=match[1])
+                row = discover_loc(source, target, client)
+                row['discovery_target'] = target
+                source_context(row, row['title'], license_name='LOC catalogue description; item rights advisory retained separately',
+                               license_url='https://www.loc.gov/legal/')
+                validate_record(row)
+                rows.append(row)
+            except (CollectionError, KeyError, TypeError, ValueError, IndexError) as error:
+                issues.append(dict(source='loc', item=identity, reason=str(error)))
+                if 'loc' in getattr(client, 'blocked', set()):
+                    return rows
+        if not data.get('pagination', {}).get('next'):
+            break
+        if len(seen) >= settings['max_candidates'] or number == settings['max_catalog_pages']:
+            issues.append(dict(source='loc', reason='Catalogue/candidate bound reached; discovery truncated'))
+            break
+    return rows
+
+
+def discover_nps_elastic(template, config, client, issues):
+    """Discover published left/right pairs, keeping separate viewpoints separate."""
+    page = client.text(template['source_page'])
+    blocks = re.split(r'<div\s+class="ImageComparison">', page)[1:]
+    settings = config['elastic']
+    for block in blocks[:settings['max_candidates']]:
+        try:
+            urls = re.findall(r'<img\s+src="([^"]+)"', block)[:2]
+            captions = [clean_text(x) for x in re.findall(r'<div class="ImageComparison__Caption col-sm-6">(.*?)</div>', block, re.S)[:2]]
+            require(len(urls) == len(captions) == 2, 'NPS comparison layout changed')
+            parts = []
+            for caption in captions:
+                match = re.search(r'(' + '|'.join(MONTHS) + r') (\d{1,2}), (\d{4})', caption)
+                require(match is not None, 'NPS date needs individual review')
+                prefix = re.sub(r'^(Left|Right) image\s*', '', caption[:match.start()])
+                prefix = re.sub(r'\b(?:photographed|on)\b', '', prefix, flags=re.I).strip()
+                prefix = ' '.join(prefix.split())
+                credit = re.search(r'Credit: ((?:USGS|NPS) .+)$', caption)
+                require(credit is not None, 'NPS photograph lacks agency credit')
+                parts.append((prefix, date(int(match[3]), MONTHS.index(match[1]) + 1, int(match[2])).isoformat(), credit[1]))
+            require(parts[0][0].casefold() == parts[1][0].casefold(), 'NPS pair viewpoint descriptions disagree')
+            if settings.get('query') and settings['query'].casefold() not in parts[0][0].casefold():
+                continue
+            # Prefix-derived identity is independent of selected dates and page ordering.
+            location = 'view-' + digest((template['source_page'] + parts[0][0].casefold()).encode())[:16]
+            source = dict(template, location_id=location, location_name=parts[0][0])
+            rows = []
+            for url, caption, (_, day, creator) in zip(urls, captions, parts):
+                url = urljoin(template['source_page'], html.unescape(url))
+                require(allowed_url(url) == 'nps' and urlsplit(url).path.startswith('/common/uploads/'), 'Unexpected NPS asset URL')
+                query = parse_qs(urlsplit(url).query)
+                require(query.get('format') == ['webp'] and query.get('maxWidth') == ['1300'], 'Unsupported NPS rendition')
+                asset = Path(urlsplit(url).path).stem
+                target = dict(id=asset, download_url=url, capture_date=day, creator=creator,
+                              expected_license='U.S. public domain (agency-authored work)')
+                row = base_record(source, target, asset, url, capture(day, caption, template['source_page']),
+                    creator, creator, 'U.S. public domain (agency-authored work)', template['license_evidence_urls'][0], template['license_evidence_urls'][0])
+                row['discovery_target'] = target
+                source_context(row, caption, license_name='Agency caption; third-party exceptions require review', license_url=template['license_evidence_urls'][0])
+                validate_record(row)
+                rows.append(row)
+            yield source, rows
+        except (CollectionError, KeyError, TypeError, ValueError, IndexError) as error:
+            issues.append(dict(source='nps', reason=str(error)))
+
+
+def query_tokens(value):
+    """Literal word matching against configured scene/coverage descriptors, not geocoding."""
+    return set(re.findall(r'[^\W_]+', value.casefold()))
+
+
+def discovery_routes(config):
+    """Route a broad query to named scenes; never label an entire city as one pair."""
+    settings = config['elastic']
+    wanted = query_tokens(settings.get('query', ''))
+    jobs, searched, skipped = [], [], []
+    for template in config['sources']:
+        name = template['source']
+        if name in ('commons', 'loc'):
+            subjects = [x for x in settings.get('subjects', []) if name in x['sources'] and subject_matches(x, settings)
+                        and wanted <= query_tokens(' '.join(str(x.get(k, '')) for k in ('name', 'country', 'region', 'city', 'tags')))]
+            if subjects:
+                jobs.extend((template, subject) for subject in subjects)
+            else:
+                skipped.append(dict(source=name, reason='No configured physical scene matches query/geography; arbitrary city/event grouping is not supported'))
+                continue
+        else:
+            coverage = query_tokens(' '.join(str(template.get(k, '')) for k in ('country', 'region', 'city', 'tags')))
+            if wanted and not wanted <= coverage or not subject_matches(template, settings):
+                skipped.append(dict(source=name, reason='Provider catalogue/published-page coverage does not support this query/geography'))
+                continue
+            jobs.append((template, None))
+        searched.append(dict(source=name, reason='General diversity discovery' if not wanted else 'Matching configured scenes/provider coverage'))
+    # Interleave providers before visiting the second subject of any one provider.
+    ordered = []
+    while jobs:
+        for name in RENDITIONS:
+            job = next((j for j in jobs if j[0]['source'] == name), None)
+            if job is not None:
+                ordered.append(job)
+                jobs.remove(job)
+    return ordered, searched, skipped
+
+
+def physical_location(row):
+    """Use explicit scene identity; known NPS viewpoints share their named glacier."""
+    if row['source'] == 'nps':
+        name = re.match(r'(.*?) Glacier', row['location_name'], re.I)
+        if name:
+            return 'nps-glacier-' + name[1].casefold().replace(' ', '-')
+    return row.get('physical_location_id') or row['location_id']
+
+
+def discover_elastic(config, client, previous=None):
+    """Gather bounded candidates, then balance complete groups across sources/geography."""
+    previous = previous or {}
+    settings = config['elastic']
+    jobs, searched, skipped = discovery_routes(config)
+    if isinstance(client, HttpClient) and searched:
+        share = max(1, client.limits.get('max_discovery_requests', 200) // len(searched))
+        client.discovery_allowances = {entry['source']: share for entry in searched}
+    pools, issues = [], []
+    for template, subject in jobs:
+        name = template['source']
+        try:
+            child = copy.deepcopy(config)
+            child['elastic'].pop('query', None)
+            if name == 'phenocam':
+                child['sources'] = [template]
+                plan = discover_phenocam_elastic(child, client)
+                groups = [(s, [r for r in plan['records'].values() if r['location_id'] == s['location_id']]) for s in plan['expanded_config']['sources']]
+                issues.extend(plan['report']['issues'])
+                if plan['report']['catalogue_truncated']:
+                    issues.append(dict(source=name, reason='Camera catalogue truncated by page bound'))
+            elif name == 'nps':
+                groups = list(discover_nps_elastic(template, child, client, issues))
+            else:
+                source = dict(template, location_id=subject['id'], location_name=subject['name'])
+                discover = discover_commons_elastic if name == 'commons' else discover_loc_elastic
+                groups = [(source, discover(source, subject, child, client, issues))]
+            for source, rows in groups:
+                geography = {k: (subject or template).get(k) or 'unknown' for k in ('country', 'region', 'city')}
+                for row in rows:
+                    row.setdefault('geography', dict(geography, basis='Configured discovery coverage; not independently geocoded'))
+                pools.append((source, rows, geography))
+        except (CollectionError, KeyError, TypeError, ValueError, IndexError) as error:
+            issues.append(dict(source=name, reason=str(error)))
+    existing = {r['id']: r for r in previous.get('images', [])}
+    counts, source_counts, geo_counts = {}, {}, {}
+    for row in list(existing.values()) + previous.get('retained_images', []):
+        key = previous.get('physical_locations', {}).get(row['id']) or physical_location(row)
+        counts[key] = counts.get(key, 0) + 1
+        source_counts[row['source']] = source_counts.get(row['source'], 0) + 1
+        country = row.get('geography', {}).get('country', 'unknown')
+        geo_counts[country] = geo_counts.get(country, 0) + 1
+    expanded = copy.deepcopy(config)
+    expanded['sources'] = []
+    records, locations = {}, []
+    # Smallest represented source, then geography; stable tie-breaking is reproducible.
+    while pools and len(records) < config['limits']['max_images'] and len(locations) < settings['max_locations']:
+        pools.sort(key=lambda p: (source_counts.get(p[0]['source'], 0), geo_counts.get(p[2]['country'], 0), p[0]['location_id']))
+        source, candidates, geography = pools.pop(0)
+        remaining = config['limits']['max_images'] - len(records)
+        candidates = [r for r in candidates if r['id'] not in existing and r['id'] not in {v['id'] for v in records.values()}]
+        if not candidates:
+            continue
+        key = physical_location(candidates[0])
+        cap = min(settings['images_per_location'], settings.get('max_images_per_physical_location', 12) - counts.get(key, 0), remaining)
+        if cap < settings.get('min_observations', 2):
+            issues.append(dict(source=source['source'], location=source['location_id'], reason='Insufficient new-image or physical-location capacity for a complete sequence'))
+            continue
+        if source['source'] == 'phenocam':
+            allowed = sample_dates([dict(imgdate=r['capture']['value']) for r in candidates], settings, cap)
+            rows = [r for r in candidates if r['capture']['value'] in allowed]
+        else:
+            rows = archive_sample(candidates, settings, cap)
+        if len(rows) < settings.get('min_observations', 2):
+            issues.append(dict(source=source['source'], location=source['location_id'], reason='No complete temporally sampled candidate sequence'))
+            continue
+        if source['source'] == 'phenocam':
+            source['target_dates'] = [r['capture']['value'] for r in rows]
+        else:
+            source['items'] = [r.pop('discovery_target') for r in rows]
+        source['max_images'] = len(rows)
+        records.update({r['target_key']: r for r in rows})
+        expanded['sources'].append(source)
+        counts[key] = counts.get(key, 0) + len(rows)
+        source_counts[source['source']] = source_counts.get(source['source'], 0) + len(rows)
+        geo_counts[geography['country']] = geo_counts.get(geography['country'], 0) + len(rows)
+        sequences, _ = build_sequences([dict(r, sha256=r['id']) for r in rows], {})
+        locations.append(dict(source=source['source'], location_id=source['location_id'], physical_location_id=key,
+            geography=geography, dates=[r['capture']['value'] for r in rows], images=len(rows),
+            sequences=[dict(id=s['id'], image_ids=s['image_ids']) for s in sequences],
+            suitability='Metadata-grouped candidates; visual comparison not verified'))
+    report = dict(mode='elastic', sources_searched=searched, sources_skipped=skipped,
+        requested_new_images=config['limits']['max_images'], proposed_images=len(records), proposed_locations=len(locations),
+        locations=locations, issues=issues, shortfall=config['limits']['max_images'] - len(records),
+        geographical_coverage=sorted({x['geography']['country'] for x in locations}),
+        estimated_image_bytes=None, image_bytes_upper_bound=len(records) * config['limits']['max_image_bytes'],
+        estimated_download_requests=len(records), max_data_bytes=config['limits']['max_data_bytes'],
+        limitations=['Metadata grouping does not prove visual overlap.', 'Configured scene catalogue and provider bounds limit coverage.',
+                    'Balancing is best-effort among eligible candidates; source or geography quotas are not guaranteed.'])
+    return dict(schema_version=1, request=config, expanded_config=expanded, records=records, report=report)
+
+
+def elastic(config, data_root, *, preview=False, client=None, new_batch=False):
+    """Resume an embedded request in the one registry; count means new observations."""
+    root = Path(data_root).expanduser().resolve()
+    manifest_path = within(root, root / 'collected/manifest.json')
+    previous = json.loads(manifest_path.read_text()) if manifest_path.exists() else {}
+    require(not previous or previous.get('storage_version') == 1, 'Migrate the existing dataset before collection')
+    selection = [config['elastic'], config['sources'], config['limits']['max_images']]
+    selection_hash = digest(json.dumps(selection, sort_keys=True).encode())
+    saved = previous.get('collection_requests', {})
+    matches = [p for p in saved.values() if p['selection_hash'] == selection_hash]
+    plan = matches[-1] if matches and not new_batch else None
+    client = client or HttpClient(config)
+    if plan is None:
+        plan = discover_elastic(config, client, previous)
+        plan.update(selection_hash=selection_hash, created_at=now())
+    completed = {r['id'] for r in previous.get('images', [])}
+    pending = [r['id'] for r in plan['records'].values() if r['id'] not in completed]
+    report = dict(plan['report'], saved_plan=bool(matches and not new_batch), remaining_new_images=len(pending),
+        image_requests=client.image_requests, discovery_requests=vars(client).get('metadata_requests', 0),
+        download_requests=client.image_requests, requests=vars(client).get('requests', 0), transferred_bytes=client.transferred,
+        discovery_request_limit=config['limits'].get('max_discovery_requests'),
+        download_request_reserve=config['limits'].get('max_requests', 0) - config['limits'].get('max_discovery_requests', 0))
+    if preview:
+        return report
+    require(plan['records'], 'No complete temporal candidates discovered; no images requested')
+    if not (matches and not new_batch):
+        previous, _ = manifest_for(previous.get('images', []), 'unified', previous, config['limits'])
+        request_id = selection_hash + '-' + str(len(previous.get('collection_requests', {})))
+        previous.setdefault('collection_requests', {})[request_id] = plan
+        atomic_json(manifest_path, previous)
+    expanded = dict(plan['expanded_config'], limits=config['limits'], user_agent=config['user_agent'])
+    result = collect(expanded, root, client, planned_records=plan['records'])
+    result['discovery'] = report
+    return result
+
+
+def collection_args(argv=None):
+    """Apply elastic CLI overrides; keep the fixed pilot command and config intact."""
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--config', default='configs/collection_pilot.json')
+    parser.add_argument('--config')
+    parser.add_argument('--mode', choices=('fixed', 'elastic'))
+    parser.add_argument('--count', type=int, help='Maximum NEW observations (default from central config)')
+    parser.add_argument('--new-batch', action='store_true', help='Discover another batch instead of resuming the matching request')
     parser.add_argument('--data-root', help='Overrides VLM_DATA_DIR and the configured default')
+    parser.add_argument('--preview', action='store_true', help='Elastic metadata discovery only; no image requests or writes')
+    parser.add_argument('--source', help='Comma-separated configured sources, or all')
+    for key in ('max-images', 'max-locations', 'images-per-location', 'interval-days', 'max-download-bytes', 'max-data-bytes', 'max-requests'):
+        parser.add_argument('--' + key, type=int)
+    for key in ('start-date', 'end-date', 'campaign-id', 'country', 'region', 'city', 'query'):
+        parser.add_argument('--' + key)
     args = parser.parse_args(argv)
+    config_path = args.config or str(Path(__file__).resolve().parents[1] / 'configs' /
+                                   ('collection_pilot.json' if args.mode == 'fixed' else 'collection.json'))
+    config = json.loads(Path(config_path).read_text())
+    if args.mode:
+        config['mode'] = args.mode
+    if args.count is not None:
+        require(args.max_images is None, 'Use --count or --max-images, not both')
+        args.max_images = args.count
+    if args.new_batch:
+        config['_new_batch'] = True
+    overrides = {k: v for k, v in vars(args).items() if v is not None and k not in ('config', 'mode', 'data_root', 'preview', 'count', 'new_batch')}
+    require(not overrides and not args.preview or config.get('mode') == 'elastic', 'Size/source overrides and preview require elastic mode')
+    for key, value in overrides.items():
+        if key in ('max_images', 'max_download_bytes', 'max_data_bytes', 'max_requests'):
+            config['limits'][key] = value
+        elif key == 'source':
+            selected = [s['source'] for s in config['sources']] if value == 'all' else value.split(',')
+            require(set(selected) <= {s['source'] for s in config['sources']}, 'Source absent from central config')
+            config['sources'] = [s for s in config['sources'] if s['source'] in selected]
+        elif key == 'campaign_id':
+            config[key] = value
+        else:
+            config['elastic'][key] = value
+    if config.get('mode') == 'elastic':
+        limits = config['limits']
+        require(limits['max_requests'] >= 2, 'Reserve requests for both discovery and image retrieval')
+        limits['max_discovery_requests'] = min(limits.get('max_discovery_requests', 200), limits['max_requests'] // 2)
+        limits['max_discovery_bytes'] = min(limits.get('max_discovery_bytes', 67108864), limits['max_download_bytes'] // 2)
+    validate_config(config)
+    root = args.data_root or os.environ.get(config.get('data_root_env', 'VLM_DATA_DIR')) or config['data_root_default']
+    return config, root, args.preview
+
+
+def main(argv=None):
     try:
-        config = read_config(args.config)
-        root = args.data_root or os.environ.get(config.get('data_root_env', 'VLM_DATA_DIR')) or config['data_root_default']
-        summary = collect(config, root)
+        config, root, preview = collection_args(argv)
+        summary = (elastic(config, root, preview=preview, new_batch=config.pop('_new_batch', False)) if config.get('mode') == 'elastic' else collect(config, root))
         print(json.dumps(summary, indent=2))
-        return 1 if summary['failed'] else 0
+        return int(summary.get('failed', 0) > 0 or (preview and not summary['proposed_images']))
     except KeyboardInterrupt:
         print('Interrupted. Rerun the same command; completed manifest entries will be reused.')
         return 130

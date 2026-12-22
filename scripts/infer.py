@@ -37,6 +37,7 @@ def read_config(argv=None):
     for name in ('local-files-only', 'do-sample', 'use-cache'):
         parser.add_argument('--' + name, action=argparse.BooleanOptionalAction, default=None)
     parser.add_argument('--sequence', action='append', dest='sequences', help='Repeat to select several sequences')
+    parser.add_argument('--list-sequences', action='store_true', help='List every available sequence without loading a model')
     parser.add_argument('--inspect-inputs', action='store_true', help='Print allowed message audit without loading a model')
     args = vars(parser.parse_args(argv))
     config = json.loads(Path(args.pop('config')).read_text())
@@ -44,6 +45,8 @@ def read_config(argv=None):
     if set(config) != expected:
         raise ValueError('Configuration keys must match configs/inference.json')
     inspect = args.pop('inspect_inputs')
+    if args.pop('list_sequences'):
+        inspect = 'list'
     args['data_root'] = args['data_root'] or os.environ.get('VLM_DATA_DIR')
     config.update({k: v for k, v in args.items() if v is not None})
     for key in ('model_id', 'revision', 'data_root', 'manifest', 'output_dir'):
@@ -122,9 +125,15 @@ def save_result(output_dir, result):
 def run(config, inspect=False, adapter_factory=Qwen3VLAdapter):
     """Load through collection API, run once per sequence, and save valid/failed attempts."""
     root, manifest, output_dir = paths(config)
+    available = json.loads(manifest.read_text())['sequences'] if inspect == 'list' or config['sequences'] == ['all'] else []
+    if inspect == 'list':
+        print(json.dumps([dict(id=s['id'], location_id=s['location_id'], images=len(s['image_ids']),
+                              review_status=s.get('review_status')) for s in available], indent=2))
+        return 0
+    sequence_ids = [s['id'] for s in available] if config['sequences'] == ['all'] else config['sequences']
     requests = []
     # Validate every selected window before downloading/loading a model.
-    for sequence_id in config['sequences']:
+    for sequence_id in sequence_ids:
         bundle = load_observations(manifest, sequence_id=sequence_id)
         observations, mapping, messages = prepare_request(bundle, config)
         requests.append((bundle, observations, mapping, messages))
