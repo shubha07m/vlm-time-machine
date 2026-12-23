@@ -34,7 +34,8 @@ def bundle():
     image = Image.new('RGB', (32, 32), 'green')
     image.info['caption'] = 'SECRET historical change'
     image.filename = '/SECRET/1999.jpg'
-    return {'sequences': [{'id': 'SECRET-place', 'image_ids': ['SECRET-1999', 'SECRET-2001'],
+    return {'manifest_sha256': hashlib.sha256(b'{}').hexdigest(),
+            'sequences': [{'id': 'SECRET-place', 'image_ids': ['SECRET-1999', 'SECRET-2001'],
                            'alignment': 'strong', 'review_status': 'pending', 'notes': 'SECRET assessment'}],
             'location': {'id': 'SECRET-place', 'name': 'SECRET name'},
             'observations': [{'metadata': {'id': 'SECRET-' + year, 'capture': {'value': year},
@@ -344,7 +345,7 @@ class AdapterAndStorageTests(unittest.TestCase):
             (root / 'collected').mkdir()
             manifest = root / 'collected/manifest.json'
             manifest.write_text('{}')
-            config, _ = infer.read_config(['--data-root', tmp, '--sequence', 'SECRET-place'])
+            config, _ = infer.read_config(['--data-root', tmp, '--sequence', 'SECRET-place', '--harness', 'temporal-v2'])
             for response, expected in [(json.dumps(valid_output()), 'valid'), ('{', 'invalid'),
                                        (RuntimeError('device failed'), 'runtime_error')]:
                 Adapter.response = response

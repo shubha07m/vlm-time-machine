@@ -1761,3 +1761,477 @@ No collection, live inference, UI development or training ran during closure.
 The user authorized the dev commit titled
 `Complete unified diversified collection and first temporal visualization UI`;
 push remains manual, with no merge into main.
+
+
+## Episode 012 — Pre-SFT temporal intelligence integration
+
+### Phase A1–A3: deterministic contract and compatibility
+
+Started from dev2704e58 with only the survey untracked. Baseline65/65 tests passed.
+The user authorized six cached-model attempts and new result files; collection is
+concurrent. Initial read-only snapshot:234 active images/26 locations/33 sequences,
+not a campaign completion claim. Existing image/result hashes were inventoried
+outside the repository for final integrity comparison. No collector was launched.
+
+Test-first profile and v3 contract tests initially failed for missing modules, then
+passed after implementation. Full suite now81/81 passes. temporal_profile.py reuses
+capture_interval, preserves signed/zero gaps and partial precision, omits bounds
+for fully precise dates, and separates full/window scopes. Missing/partial/repeated/
+reversed dates take precedence over insufficient sample count. Regularity uses
+the specified10% engineering heuristic; no temporal_scale enters model input.
+
+Frozen vlm_harness.py remains byte-for-byte temporal-v2 (8eface2d…10f975). A small
+vlm_harness_v3.py reuses its strict base contract, adds one schema2 interpretation
+and requests evidence/pattern before the closed-enum classification. Key order
+does not affect inference validity. This is an evidence-first design hypothesis,
+not established improvement. Duration informs reasoning but cannot dictate labels.
+
+The existing runner defaults to v3/profile auto (ON with metadata ON). A/B retain
+identical raw context, adjacent elapsed days, system/task text and contract: only
+an added selected-window profile block differs. C excludes all contextual metadata.
+Actual processor-bound synthetic message tests verify this and metadata stripping.
+The Qwen adapter and all collection discovery/writer behavior remain unchanged.
+Only the loader read boundary now returns the hash of the exact parsed manifest
+bytes. Simulated concurrent replacement proves the saved hash is not a later read.
+
+New v3 envelopes are version3, with both profiles, full-sequence capture snapshot,
+computation hash and effective profile mode. Legacy envelope2/output1 conversion
+still passes. Synthetic approved v3 fixtures pass all three input conditions with
+exact saved prompts/image placement/accepted alias JSON. Curated targets must keep
+evidence-first ordering; the converter rejects reordered targets rather than
+rewriting accepted text. Rights, response review, integrity and split gates remain.
+No real training examples were approved or generated. Next gate: six actual runs.
+
+### Phase A4 gate — six preserved zero-shot attempts
+
+83/83 automated tests pass, including2/4/20/21-image structural contracts and
+full-sequence versus subset SFT replay. Actual input inspection on the three requested
+windows passed A/B/C routing; A/B messages differ only by the profile block. Full
+selected memberships were checked against the initial snapshot. Nominal adjacent
+gaps: Harvard92/92/91 (regular), Park Street4/1096/3288 (irregular), Grinnell3266
+(insufficient). Profile regularity does not assert visual periodicity.
+
+Used only cached Qwen/Qwen3-VL-4B-Instruct at
+ebb281ec70b05090aa6165b016eac8ec08e71b17, MPSfloat16 SDPA, greedy seed0,
+max_new_tokens1800,65,536–262,144 pixels/image; unchanged inference dependencies.
+Sandbox MPS was unavailable; authorized execution outside the sandbox succeeded.
+HF_HUB_OFFLINE/TRANSFORMERS_OFFLINE and local-files-only disabled downloads. One
+model instance was reused; identical model/generation settings and images within
+each comparison. Actual model-bound text was compared after saving.
+
+| Window | Profile | Validity | Input/output tokens | Seconds | Saved result under data/inference/ |
+| --- | --- | --- | --- | --- | --- |
+| phenocam-harvard-2026 | on | Invalid | 2860/1028 | 81.83 | 20261222T175702995150Z-b576c18d1b9a.json |
+| phenocam-harvard-2026 | off | Invalid | 2410/1083 | 78.65 | 20261222T175821695960Z-292032caa20e.json |
+| commons-park-street-kolkata | on | Valid | 2783/1067 | 81.03 | 20261222T175942777702Z-9220f3be0c93.json |
+| commons-park-street-kolkata | off | Valid | 2381/1114 | 86.82 | 20261222T180109643263Z-cff61e74385a.json |
+| nps-grinnell | on | Invalid | 1932/563 | 41.78 | 20261222T180151522896Z-7ffa343ddccd.json |
+| nps-grinnell | off | Invalid | 1687/553 | 36.97 | 20261222T180228570164Z-255088b6ea62.json |
+
+**Two valid, four invalid; no retries or repairs, no token-limit truncation.**
+All six raw answers choose seasonal, including the two Grinnell responses that
+cannot be parsed. That is observed output support, not demonstrated mastery of
+the seven categories. Valid records preserve canonical image mapping; invalid
+records keep raw responses and diagnostics with no canonical output. All original
+image/result checksums match the baseline. No real training data was generated.
+
+Bounded visual inspection of the ten actual inputs and all six raw responses:
+- Harvard: bare/leafy/leafy/bare canopy and shared tower are visible. Both responses
+  mix evidence objects with bare alias strings in persistent_elements; strict
+  validation correctly rejects them. Several change descriptions span later images
+  despite narrower endpoints. OFF says autumn approaches for the September–December
+  transition and describes a cycle without an adequate recurrence caveat. ON uses
+  over-specific season labels. Camera temperatures come from visible overlays, not
+  supplied metadata; they are camera readings, not an inferred ambient climate.
+- Park Street: lights, crowds and the2015 greeting sign are visible. Both valid
+  answers choose seasonal; event_related is also plausible and taxonomy application
+  remains unverified. Both overstate evolution/introduction of decorations from
+  changing viewpoints. Shared night/festival subject matter does not justify all
+  pairs being good comparisons. Source-date qualifications are acknowledged, but
+  viewpoint/causal uncertainty is inadequate. The2015 greeting in a2014 photograph
+  is visible text, not automatically an invented capture date or contradiction.
+- Grinnell: reduced visible ice/snow and differing water exposure are apparent. Both
+  answers include a stray quote before evidence objects, causing invalid JSON.
+  Formation of new pools is stronger than the photographs establish. OFF claims
+  gradual retreat and that seasonal variation is the only supported explanation;
+  two September observations nine years apart do not justify those conclusions.
+  ON uncertainty also fails to resolve its seasonal classification.
+
+Investigation: malformed outputs are actual raw model text, not parser/alias or
+truncation defects. Both modes exhibit the same source-specific structural failures;
+removing the profile does not remove them. Earlier stored v2 examples were valid,
+so v3 schema adherence is a genuine current model limitation; this is not a controlled
+v2/v3 quality comparison or evidence of the cause. No setting-specific benefit or
+harm can be established from these three windows. The predeclared profile-ON default
+remains a candidate for learning through SFT, not a superiority claim. Unreviewed
+outputs must never become approved supervision or verified UI claims automatically.
+
+The temporary logging tee raised a closed-file flush exception at process shutdown
+(exit120), after all six results and metrics were saved. The independent read-only
+audit verified every result and completed comparison; no inference was rerun.
+Phase A gate complete with these explicit model-quality limitations. Phase B must
+show valid new/legacy results and hide invalid claims while preserving photographs.
+
+### Phase B gate — product integration and final verification
+
+The existing UI now selects a known physical location first, then a sequence.
+`read_catalog()` uses the registry's physical identity and existing source/location
+fallback; names and coordinates never merge scenes. Every original sequence remains
+accessible. `make_payload()` joins canonical endpoints and metadata/profile modes,
+validates both task versions and exposes an interpretation only when its exact
+ordered window is present contiguously. Visible scope names the photograph count
+and capture range, not an entire location. Dates/duration/gap labels come from the
+shared deterministic profiler, not model prose.
+
+Photographs and the current caption lead. Reasoning, evidence, timing details,
+attribution and advanced controls are collapsed; AI verification labels and material
+comparison limitations remain visible. Advanced selection supports context + timing,
+context only and images only. Existing fixed playback timing, reveal slider,
+scrubbing and smooth opacity crossfades remain; no adaptive timing or generated
+frames were added. Missing/invalid results preserve image viewing without fabricated
+captions. The UI imports no model stack, writes no dataset files and runs on CPU.
+
+Test-first UI checks covered physical grouping without name/coordinate conflation,
+new/legacy mode selection, exact interpretation scope, invalid temporal provenance
+and stale dependent selections. **88/88 automated tests pass** in the existing
+collection environment (65 baseline +23 added); the UI subset has14 tests. Existing
+collector, migration, inference and SFT regression tests all remain green. Tests
+exercise malformed snapshot recovery, missing files, partial dates, approval/rights
+and independent-location gates; no real training dataset was produced.
+
+Actual local Chrome verification through the existing browser/Node installation:
+- Native mouse drag moved the comparison reveal to72%; photographs decoded correctly.
+- Playback exposed25 distinct intermediate opacity values; pause froze opacity at
+  0.2167, resume continued, and timeline scrubbing paused with the matching date/caption.
+- Park Street displayed valid v3 interpretation scoped to its four photographs and
+  4,388-day span. Switching profile OFF selected the corresponding saved response;
+  images-only with no result showed Analysis not yet available and retained images.
+- Harvard's historical four-image2024 v2 metadata-OFF response remained selectable.
+  Victoria Memorial's unsuitable comparison showed separate photographs and its
+  limitation; unknown/missing analysis remained conservative.
+- Refresh preserved sequence selection; location/sequence changes retained access
+  to alternatives. At390px viewport, neither root nor viewer overflowed horizontally.
+- Final run: zero JavaScript exceptions and zero Gradio error toasts. Desktop/mobile
+  screenshots were inspected. Other browsers and mobile devices remain unverified.
+
+Screenshot review caught a real callback race missed by initial interaction asserts:
+Gradio checked a queued previous sequence value against already-replaced location
+choices, raising an error toast even though images subsequently appeared. Added a
+focused stale-selection test and `select_sequence()` validation against the current
+catalog/place; these callbacks bypass only the stale component-choice preprocessing,
+not catalog membership validation. Browser verification was repeated with explicit
+toast detection and passed. No data, model or collection behavior was implicated.
+
+README now presents domain-general intended uses with explicit capability limits and
+accurate commands. ARCHITECTURE documents actual functions, versions and a diagram
+separating computed timing from learned interpretation and implemented from planned
+work. The survey retains its original proposals under a historical heading with a
+finalized-decision addendum. Local PROJECT carries compact implementation continuity.
+
+The immediate next milestone is **local toy multimodal LoRA SFT before CUDA**. Verify
+PEFT/MPS support, assistant-only loss masks, gradient flow, actual updates and adapter
+save/reload. Language-model attention/MLP projections are the initial targeting
+candidate with frozen vision encoder/merger; verify actual module names. Qwen4B is
+only an approved supervision smoke-test candidate, not a selected best teacher.
+Stronger teachers need empirical assessment before scaled supervision. Literature
+and public-benchmark investigation precede formal evaluation infrastructure. Combine
+deterministic metrics with human-calibrated multimodal semantic judging; separate
+train/validation/independent test locations; report class support, uncertainty and
+demonstrated domain coverage. These remain plans, with no training/generalization
+claim from this tiny sample. Transformers/PyTorch stays core; deployment/vLLM is later.
+
+Read-only integrity audit: all249 inventoried pre-existing files (242 photographs,
+six historical result JSON files and one existing desktop metadata file) retain
+their SHA-256. All234 original observation records and33 sequence records are
+unchanged; the manifest bytes also match the initial snapshot. The six authorized
+new inference results are the only added result files. These are observed snapshot
+counts, not completion of the user's1,000-image campaign. Concurrent additions
+would be allowed; none appeared between these audit snapshots. No collector ran,
+no image/manifest migration occurred, and no historical response was rewritten.
+
+Frozen v2 and the adapter remain byte-identical; no dependencies or model downloads
+were added. Remaining limitations: four invalid v3 responses, unsupported progression
+and seasonal interpretations, incomplete saved analysis, untested larger-window model
+runtime, CPU/CUDA inference and training compatibility, and unverified non-Chrome UI
+behavior. Phase A and B functional gates pass with those explicit empirical limits.
+
+Final hygiene:27 local documentation links/anchors, documentation JSON examples,
+saved v3 identities/revalidation, Git ignore rules and whitespace checks pass. The
+browser was Chrome159.0.8154.113; temporary server/browser processes were stopped
+and investigation artifacts removed outside the repository. Final dev worktree:
+12 modified tracked files and5 intended untracked files, nothing staged; PROJECT
+and data remain ignored. HEAD2704e58 unchanged, with no commit, push or merge.
+
+## Episode 013 — Unified location playback and bounded demo preparation
+
+User verification confirmed Episode012's88 tests and temporal arithmetic, but the
+required internal sequence selection and incomplete analysis made the UI difficult
+to demonstrate. Preserve the uncommitted Episode012 implementation. No collector,
+profiler, harness, adapter, SFT contract, model revision or dependencies change here.
+
+The default view now derives one read-only chronological journey per known physical
+place from **all active image records**, not only records that belong to internal
+sequences. Original memberships/provenance stay intact under Advanced. Deduplication
+requires verified actual image bytes/size/dimensions; uncertain/conflicting capture
+records remain explicit. Date intervals use stable display ordering, with overlapping
+precision and same-day groups labeled as uncertain; unknown dates are not assigned
+fabricated capture times. Similar names/nearby coordinates never merge places.
+
+An important inspection correction: the initial internal-sequence summary counted
+Park Street4 and Lincoln Memorial2. Their complete active journeys contain7 and8
+photographs, respectively. The additional photographs are already in the manifest;
+this episode downloaded nothing. Saved shorter-window captions do not establish
+coverage for intervening observations. Coverage now counts exact adjacent canonical
+endpoints separately for A/B/C; invalid-only attempts are distinct from missing
+analysis. Structural completeness never means factual correctness.
+
+Single-photograph playback is the default. A thumbnail strip, current-photo counter,
+recorded dates and timeline follow actual transitions. Compare retains the optional
+slider; unsuitable/unknown/ambiguous playback advances conservatively to an original
+photo. Fixed timing and smooth suitable-pair crossfades remain display effects, not
+reconstructed events. Advanced controls, evidence, attribution and timing are
+collapsed; material limitations/unverified-AI labels remain visible. Ordinary playback
+continues without a model stack, data writes or live inference.
+
+`add_journeys`, `timeline_order`, `coverage_for`, `rank_locations` and `coverage_report`
+extend app.py without a second data pipeline. Ranking considers bounded demo-only
+visual review, coverage, analyzed count, comparability and meaningful date separation.
+The optional ignored demo report binds recommendations to exact ordered membership
+and current result hashes; changes invalidate that recommendation. It is never an
+SFT response approval, training-rights decision or model-visible input.
+
+Initial visual candidates were Alley Pond's daily autumn images, Sperry Glacier's
+2015/2025 comparison and the Lincoln Memorial construction-era pair. Lincoln's
+single permitted pair attempt failed JSON validation; its larger8-photo location
+also has overlapping year precision and observations outside the original pair.
+Added Acadia's12 daily fog/cloud observations as the third primary full-timeline
+candidate. Inference uses overlapping **two-image windows** because existing v3
+multi-image outputs had schema failures. Each pair is attempted once; no pair retry,
+output repair or favorable sampling. The existing runner's adapter_factory reuses
+one cached MPS model per batch. Larger UI journeys do not require larger model calls,
+and no derived journey is fabricated as a manifest inference/training sequence.
+
+The first13 attempts produced7 valid/6 invalid results in410.99 generation seconds:
+Sperry1/1, Alley Pond6/11, Lincoln0/1. Acadia's11 attempts are a separate bounded
+batch, with an episode ceiling of30. All attempts and exact memberships are preserved.
+The restored source records, images and older results remain unchanged. Final coverage,
+semantic review and browser/test outcomes are recorded below when preparation ends.
+
+### Final demo and coverage results
+
+**24 actual attempts:14 valid,10 invalid;798.27 generation seconds (13.30 minutes).**
+All used cached Qwen/Qwen3-VL-4B-Instruct revision
+ ebb281ec70b05090aa6165b016eac8ec08e71b17, metadata/profile ON, frozen temporal-v3,
+MPSfloat16 SDPA, unchanged greedy generation settings. No checkpoint downloads.
+Model loaded once per batch; per-result model_load_seconds measures the reuse factory,
+not the initial checkpoint load. Every attempted pair is unique. No retry, repair or
+smaller fallback occurred: all calls already had two images. The remaining6 of30
+allowed attempts were not used to resample failures.
+
+| Place | Active photos / duration | New valid / invalid attempts | Full-journey A coverage | Generation seconds | Demo assessment |
+| --- | --- | --- | --- | --- | --- |
+| Sperry Glacier | 2 /3,646 days | 1 /0 | 1/1, complete | 31.56 | Strongest complete candidate; opens automatically. |
+| Acadia | 12 /11 days | 7 /4 | 7/11, partial | 387.28 | Dense weather example; explicit gaps and questionable claims. |
+| Alley Pond | 12 /11 days | 6 /5 | 6/11, partial | 341.15 | Dense autumn example; explicit gaps and questionable claims. |
+| Lincoln Memorial | 8 /732–1,460-day precision bounds | 0 /1 | 0/7, pending | 38.29 | Existing two-photo window failed; not a completed guided demo. |
+
+The three primary full-location demos are Sperry, Acadia and Alley Pond; Lincoln was
+an additional attempted historical candidate. **Only one location has complete new
+AI-guided coverage**, not three. All photographs remain playable. Existing Park Street
+v3 analysis is reused in its original four-photo group/explicit endpoint comparisons;
+its seven-photo physical journey has0/6 analyzed adjacent transitions. No new Park
+Street inference or invented bridging captions were produced. Likewise Harvard's
+12-photo journey preserves all three years without inventing inter-sequence analysis.
+
+Collection-wide snapshot:234 unique active photographs,25 physical locations and209
+adjacent display transitions. Per condition:
+
+| Condition | Valid adjacent transitions | Complete / partial / pending locations |
+| --- | --- | --- |
+| A: metadata ON/profile ON | 14/209 (6.70%) | 1 /2 /22 |
+| B: metadata ON/profile OFF | 5/209 (2.39%) | 0 /2 /23 |
+| C: metadata OFF/profile OFF | 1/209 (0.48%) | 0 /1 /24 |
+
+The ignored `data/inference/demo_report.json` contains every physical location's
+counts, three-condition coverage, available modes (including nonadjacent saved pairs),
+chronology uncertainty, duration, all24 result filenames, tokens, errors, per-place
+runtimes and demo-only review notes. The strongest result is
+`data/inference/20261222T200604064861Z-950c148f8db8.json`. Other attempts are uniquely
+saved from `20261222T200532232987Z-3c9b52d21227.json` through
+`20261222T201914095612Z-36dbe13662ec.json`; the report lists the exact set.
+
+Bounded visual inspection covered all12 Alley Pond and12 Acadia observations, both
+Sperry photographs, the eight Lincoln photographs, and every new saved response.
+Sperry's shared mountain contours and apparent reduction in visible snow/ice support
+its cautious environmental interpretation, but differing views/lighting prevent an
+area estimate or separating all snow from glacier ice. Its generic date uncertainty
+is overstated. Acadia often describes visible fog/cloud/illumination differences,
+but March18→19 snow disappearance is not established and gradual clearing overstates
+unobserved continuity. Alley Pond often responds indeterminate/no change; claims of
+sun-angle causation and an added vertical object in the final pair are unsupported.
+These dense examples are marked limited for demos even when individual records pass
+schema validation. None is approved SFT supervision; no training-rights values changed.
+
+All10 new failures are malformed generated JSON (stray quotes/control characters or
+missing delimiters), preserved with diagnostics. The fixed parser/harness did not
+repair them. Informational visual inspection is not a benchmark, factual certification
+or evidence of model improvement. Complete coverage remains blocked by these actual
+outputs and, for broader historical/cultural journeys, source membership/chronology
+boundaries that this episode does not rewrite.
+
+### Final functional acceptance and hygiene
+
+**97/97 tests pass**: all88 existing tests plus9 focused journey/deduplication/
+ambiguity/coverage/ranking/report-binding/invalid-input tests. Red tests preceded the
+new helpers. One new same-day fixture initially sorted before rather than between its
+neighbors; corrected its deterministic ID tie-break before asserting lost coverage.
+A nonobject/null-mode result regression exposed and fixed an invalid-result reporting
+edge case. No existing test was removed. No collector or inference logic changed.
+
+Final real Chrome acceptance: default strongest demo, full12-photo Alley Pond traversal,
+109 synchronized-caption checks,20 intermediate crossfade opacity values, pause/resume,
+native comparison drag, thumbnails, scrubbing, refresh, all12 Harvard observations,
+Grinnell's same-day ambiguity, Eiffel missing-analysis fallback, Lincoln photographs,
+Acadia's new analysis, Park Street advanced original-group v3 modes, and historical
+v2 captions. Zero JavaScript exceptions or Gradio error toasts. Desktop/mobile-sized
+screenshots were inspected and preserved as `data/inference/episode013-ui-desktop.png`
+and `episode013-ui-mobile.png`. Other browsers/devices remain unverified.
+
+Integrity audit: all258 pre-existing data files and manifest contents unchanged.
+Profiler, both harnesses, adapter, SFT converter and collector retain their Episode012
+bytes. New data artifacts are only24 inference results, one demo report and two UI
+screenshots. No collection, migration, data approval, training or dependency changes.
+README now describes the unified default and exact launch/demo/coverage commands;
+ARCHITECTURE distinguishes physical playback, bounded inference windows and saved
+analysis. Local PROJECT records the current state and limitations. Next major
+milestone remains actual local toy multimodal LoRA SFT, after review of this work.
+
+Closure checks:26 local documentation links/anchors and whitespace/ignore checks
+pass. Live --coverage output matches the stored report. Temporary UI/Chrome/model
+processes are stopped and investigation files removed; durable results/report/screenshots
+remain ignored. Final dev:12 modified tracked files+5 intended untracked files across
+Episodes012–013, nothing staged. HEAD2704e58 unchanged; no commit/push/merge.
+
+## Episode014 — Collection-wide offline inference campaign
+
+User accepted the UI. This episode adds a bounded, resumable inference entry point;
+no UI, collection, temporal-profile, harness, schema, adapter or SFT changes.
+Frozen inventory uses the existing UI's exact physical registry, verified-byte
+deduplication and chronology:234 photographs/25 physical places/209 adjacent
+transitions.14 valid temporal-v3 context/profile-ON transitions are reused;187
+eligible missing pairs get one new attempt.8 same-day/overlapping-date transitions
+are skipped because the harness asserts chronological order. Disjoint partial-year
+bounds remain usable without invented exact dates. Difficult viewpoints remain.
+
+`infer.py` factors its existing result generation into `execute_request` and shared
+`runtime_info`; both ordinary CLI and `infer_campaign.py` call that implementation.
+The campaign preserves exact manifest bytes, immutable membership/configuration and
+harness/implementation hashes. A POSIX process lock and pre-generation journal
+prevent concurrent duplicate calls; a saved result can recover a stale journal.
+An interrupted started call with no response remains explicitly interrupted rather
+than sampled again. Configuration/code changes block inconsistent resumption.
+103 automated tests pass (97 existing+6 focused campaign tests).
+
+Ten planned adjacent pairs cross original internal groups. Their result sequence
+explicitly records a derived physical-location scope, original memberships and full
+capture snapshot; original manifest sequences are untouched. The existing UI joins
+these by canonical endpoints. This is an inference scope, not an invented collection
+sequence. The unchanged SFT converter rejects non-manifest scopes and invalid teacher
+originals; future human-correction work must address these deliberately. Exact
+prompts, aliases, observations, raw answers/errors and provenance are retained for
+that work. No result or image is automatically approved for training.
+
+Campaign artifacts: `data/inference/campaigns/episode014/summary.json` and exact
+`manifest.json` snapshot; individual immutable `data/inference/episode014-*.json`
+attempts. The summary includes every reused/skipped/planned pair, attempt status,
+validation errors, token/runtime totals and final per-place coverage. Runtime uses
+one cached Qwen3-VL-4B model, unchanged checkpoint/generation settings and two-image
+windows. Local-files-only and offline environment flags prohibit downloads.
+Final measurements and verification follow after execution.
+
+### Completed execution and consolidated findings
+
+**187/187 new attempts saved:129 valid,58 invalid (68.98% structural validity).**
+No retries/repairs, runtime failures or interruptions. One cached model load4.19s;
+generation6,710.20s (111.84min), campaign session6,726.87s (112.11min).
+Input366,841/output98,923 tokens; output382–726,median536, ceiling1,800 never reached.
+Generation25.37–48.57s per pair,median36.10s. Actual MPSfloat16 SDPA, same pinned
+Qwen4B revision and greedy seed0. No downloads/dependency changes. Later user steering
+reduced monitoring to saved-state checks every five minutes; no additional research,
+browser checks or individual-output inspection occurred during the remaining run.
+
+Final A coverage**143/209 (68.42%)**, up from14/209;143/201 eligible pairs (71.14%).
+**4 complete,20 partial,1 pending physical timelines.** B remains5/209, C1/209.
+Complete:Sperry1/1 reused;amoladeras7 10/10;Jackson1/1;Piegan1/1. Admixpasture/amtsvenn
+10/11 each;Victoria Memorial9/11;Harvard4/11;Eiffel2/3;ParkStreet2/6;Lincoln3/7.
+Acadia7/11 andAlleyPond6/11 remain unchanged because their new attempts also failed.
+Swiftcurrent0/1 is pending. All25 locations and exact attempts/paths are in the report.
+The remaining66 gaps are58 invalid outputs and8 unresolved chronology pairs:
+Grinnell1,ParkStreet3,Lincoln4. Ten derived cross-group attempts yielded7valid/3invalid.
+No separate physical locations or original memberships were merged.
+
+Sperry remains the prior visually reviewed complete demonstration, with existing
+viewpoint/lighting/snow-versus-ice caveats. Amoladeras7 (11photos/12days),Jackson
+(2/1,455days),Piegan (2/3,652days) are newly structurally complete playback candidates,
+not semantically approved demos. New valid pair judgments:114good/11limited/
+4unsuitable; these remain model claims. The campaign retained difficult comparisons.
+
+Consolidated read-only failure analysis:53 malformed JSON syntax,5 invalid evidence
+structures; no truncation, separate missing-field, incorrect-reference or other
+contract failure detected. The five parsable failures place a bare `"I02"` string
+where an evidence object is required. Syntax prevents full downstream schema checks;
+zero observed reference errors does not prove malformed responses have correct
+references.37 parser errors are control characters,14 missing delimiters,2 unexpected
+values.38 raw responses show an extra quote before an object. All58 failures end
+with a closing brace and fall below the ceiling; terminal EOS/stop reason is not saved.
+Thus91.4% of rejection is syntactic, not a measured reasoning-error rate.
+
+Representative immutable failures: `episode014-399e174f79b48a824a0d.json` (quote,
+562tokens), `episode014-a0d207c5f4c6193e9a3d.json` (object/delimiter,543),
+`episode014-b02954074a9111ced85c.json` (trailing comma,606),
+`episode014-8c9fbebce462e6d807f7.json` (evidence string,552).
+`episode014-1b9db914539c34c64612.json` also suggests unsupported seasonal canopy
+growth/late-winter→spring for December2016→March2024. Bounded post-run inspection
+shows largely leafless frames; darkening does not establish growth. Timestamps and
+camera-temperature numerals are visible in the pixels, not metadata hallucinations;
+the second frame has no visible temperature unit. Format constraints cannot establish
+factual grounding. No collection-wide factual evaluation or training approval occurred.
+
+Documentation-only feasibility: [LM Format Enforcer's Transformers callback](https://github.com/noamgat/lm-format-enforcer/blob/main/lmformatenforcer/integrations/transformers.py)
+is the minimal optional intervention to test later: preserve current image processing
+and prompts, supply an exact machine JSON schema to token filtering, keep the strict
+validator and record decoder provenance. CPU token conversion may add MPS overhead;
+exact Qwen3-VL/Transformers4.57.3/PyTorch2.9.1/MPS compatibility remains untested.
+[Outlines documents multimodal Transformers](https://dottxt-ai.github.io/outlines/main/features/models/transformers_multimodal/)
+with Qwen2.5-VL, but its wrapper/native mask backend needs additional version/device
+and prompt-parity checks for this stack. Separate MLX support does not verify PyTorch
+MPS. Neither library installed/executed; no constrained decoding implemented. Do not
+raise the token limit as a blanket fix, repair saved answers, or replace evidence
+validation/human review with a format guarantee. Further details/sources are in the
+ignored consolidated report, not a new evaluation framework.
+
+### Verification and continuity
+
+103/103 automated tests pass. Existing real Chrome Refresh collection changed the
+first new site's selector0→5/11 and displayed its exact saved caption without a server
+restart; no UI source changes. Final coverage uses the same reader. Identical-command
+resume performed zero new calls or model loads; all187 saved hashes remain intact.
+All original images, manifest and historical inference results match the initial
+snapshot, as do the eight protected code modules.283/285 original data-file hashes
+match; only two ignored Finder `.DS_Store` files differ, left untouched. No data loss
+or chronology/rights/review mutation. Campaign artifacts remain ignored.
+
+Consolidated report:`data/inference/campaigns/episode014/report.md`; machine state:
+`summary.json`; details:`failure_analysis.json`, `ui_refresh_verification.json` and
+`integrity_verification.json`. Exact safe resume (now a completed no-op):
+
+```sh
+HF_HUB_OFFLINE=1 TRANSFORMERS_OFFLINE=1 conda run --no-capture-output -n vlm-time-machine-inference python scripts/infer_campaign.py --campaign episode014
+conda run --no-capture-output -n vlm-time-machine-ui python scripts/app.py --coverage
+```
+
+README records the campaign/resumption interface; ARCHITECTURE records shared
+execution, derived scopes and the current converter gate. Existing implementation
+changes are preserved. No commit/push/merge. Next work is a separately authorized
+small format-enforcement compatibility check and curated local toy multimodal LoRA
+SFT; no scaled supervision or training is authorized by this campaign.

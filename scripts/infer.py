@@ -17,6 +17,9 @@ if __package__ in (None, ''):
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from scripts.collect_data import load_observations, atomic_json
 from scripts import vlm_harness as harness
+from scripts.vlm_harness_v3 import harness_for
+from scripts import temporal_profile
+from scripts.temporal_profile import profile_mode, temporal_metadata, validate_temporal_result
 from scripts.vlm_adapter import Qwen3VLAdapter
 
 CONFIG = Path(__file__).resolve().parents[1] / 'configs/inference.json'
@@ -27,6 +30,7 @@ def read_config(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--config', default=str(CONFIG))
     parser.add_argument('--metadata', choices=('on', 'off'), help='Contextual dates/location; default from config (on)')
+    parser.add_argument('--temporal-profile', choices=('auto', 'on', 'off'), help='Computed window profile; auto follows metadata for v3')
     for name in ('model-id', 'revision', 'adapter', 'device', 'dtype', 'cache-dir',
                  'data-root', 'manifest', 'output-dir', 'harness', 'attention'):
         parser.add_argument('--' + name)
@@ -41,6 +45,7 @@ def read_config(argv=None):
     parser.add_argument('--inspect-inputs', action='store_true', help='Print allowed message audit without loading a model')
     args = vars(parser.parse_args(argv))
     config = json.loads(Path(args.pop('config')).read_text())
+    config.setdefault('temporal_profile', 'auto')  # Old v2 configs keep their original prompt.
     expected = set(json.loads(CONFIG.read_text()))
     if set(config) != expected:
         raise ValueError('Configuration keys must match configs/inference.json')
@@ -55,10 +60,12 @@ def read_config(argv=None):
     for key in ('local_files_only', 'do_sample', 'use_cache'):
         if type(config[key]) is not bool:
             raise ValueError(f'{key} must be boolean')
-    if config['adapter'] != 'qwen3_vl' or config['harness'] != harness.VERSION:
-        raise ValueError('Unsupported adapter or harness')
+    if config['adapter'] != 'qwen3_vl':
+        raise ValueError('Unsupported adapter')
+    harness_for(config['harness'])
     if config['metadata'] not in ('on', 'off'):
         raise ValueError('metadata must be on or off')
+    profile_mode(config)
     if not isinstance(config['device'], str) or not re.fullmatch(r'auto|cpu|mps|cuda(?::\d+)?', config['device']):
         raise ValueError('Device must be auto, cpu, mps, cuda or cuda:N')
     if config['dtype'] not in ('auto', 'float32', 'float16', 'bfloat16'):
@@ -95,6 +102,7 @@ def paths(config):
 def prepare_request(bundle, config):
     """Select a contiguous chronological window; keep alias mapping application-owned."""
     start, count = config['start_index'], config['image_count']
+    task = harness_for(config.get('harness', harness.VERSION))
     observations = bundle['observations'][start:start + count]
     if len(observations) != count:
         raise ValueError('Requested image window exceeds sequence length')
@@ -109,7 +117,10 @@ def prepare_request(bundle, config):
                                  for key in ('value', 'precision', 'uncertainty')}
                                 for o in observations],
                        location_name=(bundle.get('location') or {}).get('name'))
-    messages = harness.build_messages([o['image'] for o in observations],
+    if profile_mode(config) == 'on':
+        inputs = [dict(image_id=alias, capture=capture) for alias, capture in zip(mapping, context['captures'])]
+        context['profile'] = temporal_profile.build_profile(inputs, 'selected_window')
+    messages = task.build_messages([o['image'] for o in observations],
                                       metadata=config['metadata'], **context)
     return observations, mapping, messages
 
@@ -122,9 +133,61 @@ def save_result(output_dir, result):
     return path
 
 
+def runtime_info(adapter):
+    """Record the actual shared model runtime and dependency versions."""
+    versions = {p: importlib.metadata.version(p) for p in
+                ('torch', 'torchvision', 'transformers', 'huggingface-hub', 'tokenizers', 'safetensors', 'Pillow', 'numpy')}
+    runtime = dict(python=platform.python_version(), platform=platform.platform(),
+                   machine=platform.machine(), device=adapter.device, dtype=adapter.dtype,
+                   dependencies=versions, mps_fallback=os.environ.get('PYTORCH_ENABLE_MPS_FALLBACK', '0'),
+                   cuda_version=adapter.torch.version.cuda)
+    return runtime
+
+
+def execute_request(config, request, adapter, runtime, load_seconds, *, output_path=None):
+    """Generate and preserve one prepared request; shared by CLI and resumable campaigns."""
+    root, manifest, output_dir = paths(config)
+    if output_path is not None and Path(output_path).exists():
+        raise FileExistsError(output_path)
+    task = harness_for(config['harness'])
+    bundle, observations, mapping, messages = request
+    result = dict(result_schema_version=2 if task is harness else 3, generated_output_schema_version=task.OUTPUT_SCHEMA_VERSION,
+        metadata_mode=config['metadata'], created_at=datetime.now(timezone.utc).isoformat(),
+        sequence=bundle['sequences'][0], image_ids=list(mapping.values()), alias_map=mapping,
+        model={'id': config['model_id'], 'requested_revision': config['revision'], 'resolved_revision': adapter.revision},
+        harness=task.identity(), adapter={'id': adapter.identifier, 'version': adapter.version},
+        effective_config=dict(config, temporal_profile=profile_mode(config), device=adapter.device, dtype=adapter.dtype), runtime=runtime,
+        manifest={'path': os.path.relpath(manifest, root), 'sha256': bundle['manifest_sha256']},
+        location=bundle['location'], observations=[o['metadata'] for o in observations],
+        model_visible_messages=harness.message_record(messages), model_load_seconds=load_seconds,
+        raw_response=None, parsed_output=None, output=None, inference_seconds=None)
+    if task is not harness:
+        result.update(temporal_profile_mode=profile_mode(config), **temporal_metadata(bundle, observations))
+    print('Generating ' + bundle['sequences'][0]['id'] + '...', flush=True)
+    started = time.perf_counter()
+    try:
+        raw, stats = adapter.generate(messages)
+        result.update(raw_response=raw, **stats)
+        validation = task.parse_response(raw, mapping)
+        result.update(parsed_output=validation.pop('parsed_output'), output=validation.pop('output'),
+                      validation=validation, status='valid' if validation['valid'] else 'invalid')
+    except Exception as exc:
+        result.update(status='runtime_error', validation={'valid': False, 'errors': [f'{type(exc).__name__}: {exc}']},
+                      inference_seconds=time.perf_counter() - started)
+    if output_path is None:
+        filename = save_result(output_dir, result)
+    else:
+        filename = Path(output_path)
+        if filename.exists():
+            raise FileExistsError(filename)
+        atomic_json(filename, result)
+    return filename, result
+
+
 def run(config, inspect=False, adapter_factory=Qwen3VLAdapter):
     """Load through collection API, run once per sequence, and save valid/failed attempts."""
     root, manifest, output_dir = paths(config)
+    task = harness_for(config['harness'])
     available = json.loads(manifest.read_text())['sequences'] if inspect == 'list' or config['sequences'] == ['all'] else []
     if inspect == 'list':
         print(json.dumps([dict(id=s['id'], location_id=s['location_id'], images=len(s['image_ids']),
@@ -145,41 +208,15 @@ def run(config, inspect=False, adapter_factory=Qwen3VLAdapter):
     print('Loading model...', flush=True)
     adapter = adapter_factory(config)
     load_seconds = time.perf_counter() - started
-    versions = {p: importlib.metadata.version(p) for p in
-                ('torch', 'torchvision', 'transformers', 'huggingface-hub', 'tokenizers', 'safetensors', 'Pillow', 'numpy')}
-    runtime = dict(python=platform.python_version(), platform=platform.platform(),
-                   machine=platform.machine(), device=adapter.device, dtype=adapter.dtype,
-                   dependencies=versions, mps_fallback=os.environ.get('PYTORCH_ENABLE_MPS_FALLBACK', '0'),
-                   cuda_version=adapter.torch.version.cuda)
+    runtime = runtime_info(adapter)
     failure = False
-    for bundle, observations, mapping, messages in requests:
-        result = dict(result_schema_version=2, generated_output_schema_version=harness.OUTPUT_SCHEMA_VERSION,
-            metadata_mode=config['metadata'], created_at=datetime.now(timezone.utc).isoformat(),
-            sequence=bundle['sequences'][0], image_ids=list(mapping.values()), alias_map=mapping,
-            model={'id': config['model_id'], 'requested_revision': config['revision'], 'resolved_revision': adapter.revision},
-            harness=harness.identity(), adapter={'id': adapter.identifier, 'version': adapter.version},
-            effective_config=dict(config, device=adapter.device, dtype=adapter.dtype), runtime=runtime,
-            manifest={'path': os.path.relpath(manifest, root), 'sha256': hashlib.sha256(manifest.read_bytes()).hexdigest()},
-            location=bundle['location'], observations=[o['metadata'] for o in observations],
-            model_visible_messages=harness.message_record(messages), model_load_seconds=load_seconds,
-            raw_response=None, parsed_output=None, output=None, inference_seconds=None)
-        print('Generating ' + bundle['sequences'][0]['id'] + '...', flush=True)
-        started = time.perf_counter()
-        try:
-            raw, stats = adapter.generate(messages)
-            result.update(raw_response=raw, **stats)
-            validation = harness.parse_response(raw, mapping)
-            result.update(parsed_output=validation.pop('parsed_output'), output=validation.pop('output'),
-                          validation=validation, status='valid' if validation['valid'] else 'invalid')
-        except Exception as exc:
-            result.update(status='runtime_error', validation={'valid': False, 'errors': [f'{type(exc).__name__}: {exc}']},
-                          inference_seconds=time.perf_counter() - started)
-        filename = save_result(output_dir, result)
-        print(json.dumps({'sequence': bundle['sequences'][0]['id'], 'status': result['status'],
+    for request in requests:
+        filename, result = execute_request(config, request, adapter, runtime, load_seconds)
+        print(json.dumps({'sequence': result['sequence']['id'], 'status': result['status'],
                           'seconds': result['inference_seconds'], 'result': str(filename)}), flush=True)
         failure |= result['status'] != 'valid'
         if result['status'] == 'runtime_error':
-            break  # Do not repeat accelerator failures across the remaining sequences.
+            break
     return int(failure)
 
 

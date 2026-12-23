@@ -11,7 +11,8 @@ if __package__ in (None, ''):
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from scripts.collect_data import digest, require, validate_local, within, result_registry
 from scripts.infer import prepare_request
-from scripts import vlm_harness as harness
+from scripts.vlm_harness_v3 import result_harness
+from scripts.temporal_profile import validate_temporal_result
 
 
 def reviewed(record):
@@ -52,9 +53,7 @@ def convert(result_path, review_path, split_path, data_root):
     require(review.get('schema_version') == 1, 'Unsupported response review schema')
     reviewed(review)
     require(review.get('source_result_sha256') == digest(result_bytes), 'Review is not bound to this result')
-    require(result.get('result_schema_version') == 2 and result.get('generated_output_schema_version') == 1,
-            'Unsupported inference/output schema')
-    require(result.get('harness') == harness.identity(), 'Unsupported harness version/hash; preserve its implementation before conversion')
+    harness = result_harness(result)
     require(result.get('status') == 'valid' and result.get('validation', {}).get('valid') is True, 'Invalid inference result')
     mode = result['metadata_mode']
     require(mode in ('on', 'off') and result['effective_config']['metadata'] == mode, 'Metadata mode mismatch')
@@ -68,7 +67,13 @@ def convert(result_path, review_path, split_path, data_root):
     require(isinstance(accepted, str), 'Accepted response must be exact alias-based JSON text')
     parsed = harness.parse_response(accepted, mapping)
     require(parsed['valid'], 'Accepted response violates the alias-based output contract')
+    if harness.OUTPUT_SCHEMA_VERSION == 2:
+        require(list(parsed['parsed_output']['temporal_interpretation']) ==
+                ['image_ids', 'evidence', 'observed_pattern', 'transformation_type'],
+                'Curated targets must retain evidence-first interpretation field order')
     manifest_path, manifest_bytes, manifest = result_registry(result, root)
+    if result['result_schema_version'] == 3:
+        validate_temporal_result(result, manifest)
     index = {row['id']: row for row in manifest['images']}
     observations = result['observations']
     require([row['id'] for row in observations] == ids, 'Observation order mismatch')
@@ -93,7 +98,8 @@ def convert(result_path, review_path, split_path, data_root):
     physical_location = training_location(current, split_plan)
     # Check parity with the identified harness, but emit the saved text, never rebuilt text.
     bundle = dict(observations=loaded, location=result['location'])
-    _, expected_mapping, canonical = prepare_request(bundle, dict(start_index=0, image_count=len(ids), metadata=mode))
+    _, expected_mapping, canonical = prepare_request(bundle, dict(start_index=0, image_count=len(ids), metadata=mode,
+        harness=harness.VERSION, temporal_profile=result.get('temporal_profile_mode', 'off')))
     require(expected_mapping == mapping and harness.message_record(canonical) == result['model_visible_messages'],
             'Saved model-visible messages do not match the identified harness/context')
     messages = copy.deepcopy(result['model_visible_messages'])
@@ -111,7 +117,11 @@ def convert(result_path, review_path, split_path, data_root):
     provenance.update(source_result=dict(path=result_path.relative_to(root).as_posix(), sha256=digest(result_bytes)),
                       current_manifest_sha256=digest(manifest_bytes), response_review=review,
                       review_sha256=digest(review_bytes), split_plan=split_plan, split_plan_sha256=digest(split_bytes))
-    return dict(schema_version=1, generated_output_schema_version=1, metadata_mode=mode, messages=messages,
+    if result['result_schema_version'] == 3:
+        provenance.update({k: copy.deepcopy(result[k]) for k in
+                           ('temporal_profiles', 'temporal_provenance', 'temporal_profile_mode')})
+    return dict(schema_version=1, generated_output_schema_version=harness.OUTPUT_SCHEMA_VERSION,
+                metadata_mode=mode, temporal_profile_mode=result.get('temporal_profile_mode', 'off'), messages=messages,
                 image_ids=ids, alias_map=mapping, images=images, split='train',
                 physical_location_id=physical_location, provenance=provenance)
 

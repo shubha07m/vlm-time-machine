@@ -789,7 +789,8 @@ def load_observations(manifest_path, *, sequence_id=None, location_id=None):
     """
     require((sequence_id is None) != (location_id is None), 'Select exactly one sequence or location')
     path = Path(manifest_path).resolve()
-    data = json.loads(path.read_text())
+    manifest_bytes = path.read_bytes()
+    data = json.loads(manifest_bytes)
     require(data.get('schema_version') == 2, 'Expected collection manifest v2')
     images = {r['id']: r for r in data['images']}
     require(len(images) == len(data['images']), 'Duplicate image IDs')
@@ -813,7 +814,8 @@ def load_observations(manifest_path, *, sequence_id=None, location_id=None):
         with Image.open(filename) as image:
             rgb = image.convert('RGB')
         observations.append(dict(metadata=copy.deepcopy(row), image=rgb))
-    return dict(location=location, sequences=sequences, observations=observations)
+    return dict(location=location, sequences=sequences, observations=observations,
+                manifest_sha256=digest(manifest_bytes))
 
 
 def sample_dates(entries, settings, cap):

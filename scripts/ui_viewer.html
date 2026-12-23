@@ -11,7 +11,7 @@ button{cursor:pointer}button:hover{background:#e7eee6}button:disabled{opacity:.4
 h2,h3,p{margin:0}h2{font:30px/1.2 Georgia,serif;letter-spacing:-.5px}h3{font-size:13px}small,.muted{color:var(--muted)}
 .top{display:flex;align-items:center;justify-content:space-between;gap:20px;margin:16px 0 22px}.eyebrow{text-transform:uppercase;letter-spacing:2px;font-size:10px;margin-bottom:7px;color:var(--muted)}
 .segment{display:flex;background:#e8ece3;border-radius:12px;padding:4px;flex-shrink:0}.segment button{border:0;background:none}.segment button.active{background:white;box-shadow:0 2px 8px #193c3212}
-.layout{display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:24px}.stage{height:480px;background:#182c27;position:relative;border-radius:16px;overflow:hidden}
+.layout{display:block}.stage{height:480px;background:#182c27;position:relative;border-radius:16px;overflow:hidden}
 .layer{position:absolute;inset:0;margin:0;display:flex;align-items:center;justify-content:center;color:#e8eee7}.layer img{background:#182c27;width:100%;height:100%;object-fit:contain;display:block}
 .layer .unavailable{padding:30px;text-align:center}.stage.separate{display:flex;gap:2px}.stage.separate .layer{position:relative;width:50%;height:100%;background:#182c27}
 .stamp{position:absolute;bottom:14px;left:14px;color:#fff;background:#10281dd9;padding:5px 10px;border-radius:6px;font-size:12px;pointer-events:none}.layer+ .layer .stamp{left:auto;right:14px}
@@ -23,9 +23,10 @@ h2,h3,p{margin:0}h2{font:30px/1.2 Georgia,serif;letter-spacing:-.5px}h3{font-siz
 .timeline{background:#fff;border:1px solid var(--line);border-radius:14px;padding:16px;margin-top:14px}input[type=range]{accent-color:var(--accent)}#timeline{width:100%;margin:16px 0 10px;cursor:pointer}
 .timeline-top{display:flex;justify-content:space-between;align-items:center;gap:10px}#play{background:var(--ink);color:white;min-width:100px;border:0}.ticks{display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap}.ticks button{border:0;padding:4px 6px;font-size:11px;background:none;color:var(--muted)}.ticks button.current{background:#e5eee4;color:var(--ink);font-weight:700}
 #caption{font:23px/1.35 Georgia,serif;margin:12px 0 8px}#caption-label{font-size:10px;text-transform:uppercase;letter-spacing:1.5px;color:var(--muted)}.caption-box{padding:22px 2px 8px;min-height:115px}
-.panel{background:#fff;border:1px solid var(--line);border-radius:16px;padding:20px;height:fit-content}.pill{display:inline-block;border-radius:20px;padding:5px 10px;font-size:11px;background:#eef1e8;margin:10px 0}.pill.unsuitable{background:#f6e9de;color:#8a4924}.pill.good{background:#e0eee3;color:#215e3c}
+.panel{background:#fff;border:1px solid var(--line);border-radius:16px;padding:20px;margin-top:16px;height:fit-content}.pill{display:inline-block;border-radius:20px;padding:5px 10px;font-size:11px;background:#eef1e8;margin:10px 0}.pill.unsuitable{background:#f6e9de;color:#8a4924}.pill.good{background:#e0eee3;color:#215e3c}
 #reason{font-size:13px;color:#52645b;margin:0 0 15px}.section{border-top:1px solid var(--line);padding-top:14px;margin-top:14px}.section h3{margin-bottom:8px}.claim{margin-bottom:12px}.evidence{font-size:12px;color:var(--muted);border-left:2px solid #dce6d7;padding-left:10px;margin:6px 0}.empty{font-size:12px;color:var(--muted)}
 details{border-top:1px solid var(--line);padding:12px 0;margin-top:10px}summary{cursor:pointer;font-size:12px;color:var(--muted)}#credits{display:grid;grid-template-columns:1fr 1fr;gap:22px;margin-top:12px;font-size:12px}#credits p{margin:6px 0}a{color:#2f7259}#origin{overflow-wrap:anywhere;font-size:11px;margin-top:10px;color:var(--muted)}
+.thumbnails{display:flex;gap:8px;overflow-x:auto;padding:10px 2px}.thumbnails button{flex:0 0 90px;padding:4px;font-size:10px}.thumbnails img{width:80px;height:54px;object-fit:contain;display:block;background:#182c27}.thumbnails button.current{outline:2px solid var(--accent)}#order-note{color:#80542b;font-size:12px;margin:8px 0}
 .settings{display:flex;gap:20px;flex-wrap:wrap;margin:12px 0;font-size:12px}.settings input{width:120px;display:block}.footnote{font-size:11px;color:var(--muted);margin-top:12px}.hidden,[hidden]{display:none!important}
 @media(max-width:900px){.layout{grid-template-columns:1fr}.panel{margin-top:0}.stage{height:400px}.top{align-items:flex-start}h2{font-size:25px}}
 @media(max-width:500px){.top{flex-direction:column;gap:12px}.stage{height:300px}.stage.separate{height:360px;flex-direction:column}.stage.separate .layer{width:100%;height:50%}#credits{grid-template-columns:1fr}.dates select{padding:8px}#caption{font-size:21px}}
@@ -35,7 +36,7 @@ details{border-top:1px solid var(--line);padding:12px 0;margin-top:10px}summary{
 <body>
 <div id="empty" class="hidden"></div>
 <div id="app">
-  <div class="top"><div><p class="eyebrow">A place through time</p><h2 id="place"></h2><p id="range" class="muted"></p></div><div class="segment"><button id="explore" class="active" aria-pressed="true">Explore</button><button id="playback" aria-pressed="false">Playback</button></div></div>
+  <div class="top"><div><p class="eyebrow">A place through time</p><h2 id="place"></h2><p id="range" class="muted"></p></div><div class="segment"><button id="playback" class="active" aria-pressed="true">Playback</button><button id="explore" aria-pressed="false">Compare</button></div></div>
   <div class="layout">
     <main>
       <div id="stage" class="stage">
@@ -44,13 +45,16 @@ details{border-top:1px solid var(--line);padding:12px 0;margin-top:10px}summary{
         <div id="divider"></div><input id="blend" type="range" min="0" max="100" value="50" aria-label="Before and after comparison">
         <div id="effect"></div>
       </div>
-      <div class="dates" id="date-selectors"><label>Earlier moment<select id="from" aria-label="Earlier date"></select></label><label>Later moment<select id="to" aria-label="Later date"></select></label></div>
-      <div class="timeline"><div class="timeline-top"><div><div class="eyebrow">Timeline</div><strong id="current-date"></strong></div><button id="play" aria-label="Play timeline">▶ Play</button></div><input id="timeline" type="range" min="0" max="1" value="0" step="1" aria-label="Chronological timeline"><div id="ticks" class="ticks"></div><p class="footnote">One stop per photograph. Spacing does not represent elapsed time.</p></div>
       <div class="caption-box" aria-live="polite"><p id="caption-label"></p><p id="caption"></p></div>
+      <div id="interpretation" class="hidden"><strong id="interpretation-type"></strong><p id="interpretation-pattern"></p><p id="interpretation-scope" class="footnote"></p></div>
+      <div class="dates hidden" id="date-selectors"><label>Earlier moment<select id="from" aria-label="Earlier date"></select></label><label>Later moment<select id="to" aria-label="Later date"></select></label></div>
+      <div class="timeline"><div class="timeline-top"><div><div class="eyebrow">Timeline</div><strong id="current-date"></strong><span id="counter" class="muted"></span></div><button id="play" aria-label="Play timeline">▶ Play</button></div><input id="timeline" type="range" min="0" max="1" value="0" step="1" aria-label="Chronological timeline"><div id="ticks" class="ticks"></div><p class="footnote">One stop per photograph. Spacing does not represent elapsed time.</p></div>
+      <div id="thumbnails" class="thumbnails" aria-label="Photograph thumbnails"></div><p id="order-note"></p><p id="coverage" class="footnote"></p><p id="demo-note" class="footnote"></p><p id="gap-label" class="muted"></p>
+      <details><summary>Capture timing &amp; uncertainty</summary><p id="temporal-detail"></p><div id="date-issues"></div><p class="footnote">Calendar-day spans describe recorded observations, not continuous coverage or exact exposure times. Sampling regularity uses a 10% engineering heuristic.</p></details>
       <details><summary>Photograph credits &amp; capture details</summary><div id="credits"></div></details>
       <details><summary>Playback timing</summary><div class="settings"><label>Seconds per photograph <output id="hold-value"></output><input id="hold" type="range" min="1" max="15" step="0.5" aria-label="Seconds per photograph"></label><label>Crossfade seconds <output id="fade-value"></output><input id="fade" type="range" min="0.2" max="3" step="0.1" aria-label="Crossfade seconds"></label></div><p class="footnote">Crossfades are display effects between two real photographs, not footage of the intervening change. Reduced-motion preferences disable blending.</p></details>
     </main>
-    <aside class="panel"><p class="eyebrow">Looking closer</p><h3>What the photographs suggest</h3><span id="suitability" class="pill"></span><p id="reason"></p><p id="review" class="footnote"></p><div id="analysis"></div><details><summary>About this explanation</summary><div id="origin"></div><p id="collection-review" class="footnote"></p></details></aside>
+    <aside class="panel"><span id="suitability" class="pill"></span><p id="reason"></p><p id="review" class="footnote"></p><details id="reasoning-details"><summary>Evidence, changes &amp; uncertainty</summary><div id="analysis"></div></details><details><summary>About this explanation</summary><div id="origin"></div><p id="collection-review" class="footnote"></p></details></aside>
   </div>
 </div>
 <script>
@@ -64,19 +68,29 @@ const add=(parent,tag,value,cls='')=>{const el=document.createElement(tag);el.cl
 if(data.error){$('app').hidden=true;$('empty').classList.remove('hidden');text($('empty'),data.error);}
 else {
 const frames=data.frames,n=frames.length,reduced=matchMedia('(prefers-reduced-motion: reduce)').matches;
-let a=0,b=Math.min(1,n-1),index=0,mode='explore',playing=false,phase='hold',elapsed=0,last=0,raf=0,opacity=0,ready=false;
+let a=0,b=0,index=0,mode='playback',playing=false,phase='hold',elapsed=0,last=0,raf=0,opacity=0,ready=false;
 let hold=data.seconds*1000,fade=data.fade*1000;
-text($('place'),data.name);text($('range'),`${frames[0].date} — ${frames[n-1].date} · ${n} photographs`);
+text($('place'),data.name);text($('range'),`${frames[0].date} — ${frames[n-1].date} · ${data.sequence_summary||n+' photographs'}`);
+const profile=data.sequence_profile;
+const coverage=data.coverage;
+text($('coverage'),coverage?`Saved analysis: ${coverage.valid}/${coverage.total} adjacent transitions · ${coverage.status}. Structural validity is not factual verification.`:'');
+text($('demo-note'),data.demo_limitations?`Demo limitations: ${data.demo_limitations}`:'');
+text($('temporal-detail'),profile?`Sequence sampling: ${profile.sampling_regularity}. Median interval: ${profile.median_gap_days??'unavailable'} calendar days. Missing dates: ${profile.missing_date_count}; partial dates: ${profile.partial_date_count}.`:'Capture timing unavailable.');
+for(const issue of profile?.date_issues||[])add($('date-issues'),'p',issue.reason,'footnote');
 text($('collection-review'),`Collection review: ${data.review}. Viewpoint assessment: ${data.alignment}. ${data.notes}`);
 $('timeline').max=n-1;$('timeline').disabled=n<2;
 for(const [i,f] of frames.entries()) {
  for(const id of ['from','to']) {const opt=document.createElement('option');opt.value=i;text(opt,f.date);$(id).append(opt);}
  const tick=add($('ticks'),'button',f.date);tick.type='button';tick.onclick=()=>scrub(i);
+ const thumb=add($('thumbnails'),'button','');thumb.type='button';thumb.setAttribute('aria-label',`Photograph ${i+1}: ${f.date}`);
+ if(f.image){const img=document.createElement('img');img.src=f.image;img.alt='';thumb.append(img);}add(thumb,'span',f.date);
+ thumb.onclick=()=>{if(mode!=='playback')selectMode('playback');scrub(i);};
 }
 function pair(){return data.pairs[`${a}:${b}`]||null;}
 function suitability(){
  if(!frames[a].image||!frames[b].image)return 'unknown';
- if(data.review==='rejected'||data.alignment==='unsuitable')return 'unsuitable';
+ if(data.review==='rejected'||data.alignment==='unsuitable'||pair()?.collection_rejected)return 'unsuitable';
+ if(frames[a].chronology_note||frames[b].chronology_note)return 'unknown';
  return pair()?.status||'unknown';
 }
 function showFrame(element,f){
@@ -109,10 +123,19 @@ function analysis(show=true){
  text($('suitability'),({good:'Comparable views',limited:'Comparison has limits',unsuitable:'Not a reliable comparison',unknown:'Comparison not established'})[status]);
  $('suitability').className='pill '+status;
  text($('reason'),result?result.reason:'Explore the photographs individually; no saved comparison is available for these dates.');
- if(show&&data.review==='rejected')text($('reason'),'Collection review rejected this comparison. '+(result?.reason||''));
+ if(show&&(data.review==='rejected'||result?.collection_rejected))text($('reason'),'Collection review rejected this comparison. '+(result?.reason||''));
  text($('review'),result?'AI-generated explanation · not human-verified':'');
  text($('caption-label'),result?'Saved AI caption · not human-verified':'');
  text($('caption'),result?result.caption:show?'Analysis not yet available':'Press Play to follow the photographs through time.');
+ if(show&&!result&&data.invalid_pairs?.[`${a}:${b}`]?.length)text($('reason'),'Saved analysis failed validation. The original photographs remain available.');
+ const interpretation=result?.interpretation;
+ $('interpretation').classList.toggle('hidden',!interpretation);
+ if(interpretation){
+  const label=interpretation.transformation_type.replaceAll('_',' ');
+  text($('interpretation-type'),`Suggested pattern: ${label}`);
+  text($('interpretation-pattern'),interpretation.observed_pattern);
+  text($('interpretation-scope'),`AI-generated · not human-verified · Based only on ${result.interpretation_scope}. This describes that window, not the whole location.`);
+ }
  $('analysis').replaceChildren();
  if(result){
   for(const [heading,items] of [['Persistent elements',result.persistent],['Changes',result.changes],['Uncertainties',result.uncertainties]]){
@@ -122,20 +145,28 @@ function analysis(show=true){
     for(const evidence of item.evidence||[]){const frame=frames.find(f=>f.id===evidence.image_id);if(frame)add(block,'p',`${frame.date}: ${evidence.description}`,'evidence');}
    }
   }
+  if(interpretation){const section=add($('analysis'),'section','','section');add(section,'h3','Pattern evidence');
+   for(const evidence of interpretation.evidence){const frame=frames.find(f=>f.id===evidence.image_id);add(section,'p',`${frame?.date||'Unknown date'}: ${evidence.description}`,'evidence');}}
  }
- text($('origin'),result?`${result.model} · Context ${result.mode.toUpperCase()} · ${result.result}`:`No saved Context ${data.mode.toUpperCase()} explanation for this pair. Available modes for this sequence: ${data.available_modes.join(', ')||'none'}.`);
+ text($('origin'),result?`${result.model} · Context ${result.mode.toUpperCase()} · Timing ${result.profile.toUpperCase()} · ${result.harness} · ${result.result}`:`No saved explanation for this pair and selected context/timing option. Available: ${data.available_conditions?.join(', ')||'none'}.`);
  $('credits').replaceChildren(credit(frames[a]),...(a!==b?[credit(frames[b])]:[]));
 }
 function dates(){
  $('from').value=a;$('to').value=b;
  for(const o of $('from').options)o.disabled=Number(o.value)>=b;
  for(const o of $('to').options)o.disabled=Number(o.value)<=a;
- $('timeline').value=index;text($('current-date'),frames[index].date);
+ $('timeline').value=index;text($('current-date'),frames[index].date);text($('counter'),` · ${index+1} / ${n} photographs`);
+ text($('order-note'),frames[index].chronology_note||frames[a].chronology_note||frames[b].chronology_note||'');
+ for(const [i,thumb] of [...$('thumbnails').children].entries()){thumb.classList.toggle('current',i===index);thumb.setAttribute('aria-current',i===index?'true':'false');}
  for(const [i,tick] of [...$('ticks').children].entries()){tick.classList.toggle('current',i===index);tick.setAttribute('aria-current',i===index?'date':'false');}
+ const selected=data.comparison_profiles?.[`${a}:${b}`],interval=selected?.adjacent_intervals?.[0];
+ const gap=interval?.days!=null?`${interval.days.toLocaleString()} calendar days`:interval?.bounds_days?`${interval.bounds_days[0].toLocaleString()}–${interval.bounds_days[1].toLocaleString()} calendar days (partial dates)`:'interval unavailable';
+ text($('gap-label'),a===b?'One recorded observation':`Selected comparison: ${frames[a].date} → ${frames[b].date} · ${gap}`);
+ if(selected?.order_status==='contradictory')text($('gap-label'),$('gap-label').textContent+' · Recorded dates contradict the supplied order.');
 }
-function render(){dates();setStage(mode==='explore'?(suitability()==='good'&&a!==b?'wipe':'separate'):'single');analysis(mode==='explore');}
+function render(){dates();setStage(mode==='explore'?(suitability()==='good'&&a!==b?'wipe':'separate'):'single');analysis(mode==='explore'||index>0);}
 function pause(){playing=false;cancelAnimationFrame(raf);text($('play'),index===n-1?'↺ Replay':'▶ Play');$('play').setAttribute('aria-label','Play timeline');}
-function selectMode(next){pause();mode=next;phase='hold';elapsed=0;for(const id of ['explore','playback']){$(id).classList.toggle('active',id===mode);$(id).setAttribute('aria-pressed',id===mode?'true':'false');}$('date-selectors').classList.toggle('hidden',mode==='playback');render();}
+function selectMode(next){pause();mode=next;phase='hold';elapsed=0;if(mode==='explore'&&a===b){a=Math.min(index,Math.max(0,n-2));b=Math.min(a+1,n-1);}for(const id of ['explore','playback']){$(id).classList.toggle('active',id===mode);$(id).setAttribute('aria-pressed',id===mode?'true':'false');}$('date-selectors').classList.toggle('hidden',mode==='playback');render();}
 $('explore').onclick=()=>selectMode('explore');$('playback').onclick=()=>selectMode('playback');
 function scrub(i){pause();index=i;a=i===0?0:i-1;b=i===0?Math.min(1,n-1):i;phase='hold';elapsed=0;render();if(mode==='playback')analysis(i>0);}
 $('timeline').oninput=e=>scrub(Number(e.target.value));
@@ -144,7 +175,7 @@ $('to').onchange=e=>{pause();b=Number(e.target.value);index=b;render();};
 function advance(){
  a=index;b=index+1;analysis();dates();
  if(suitability()==='good'&&!reduced){setStage('fade');$('later').style.opacity='0';text($('effect'),'Crossfade · display effect, not captured motion');text($('current-date'),`${frames[a].date} → ${frames[b].date}`);phase='fade';opacity=0;}
- else{setStage('separate');index=b;dates();phase='hold';}
+ else{index=b;setStage('single');dates();text($('effect'),'Original photograph · comparison may be limited');phase='hold';}
  elapsed=0;
 }
 function tick(now){
@@ -152,14 +183,14 @@ function tick(now){
  const dt=Math.min(now-last,100);last=now;elapsed+=dt;
  if(phase==='fade'){
   opacity=Math.min(1,elapsed/fade);$('later').style.opacity=String(opacity);
-  if(opacity===1){index=b;dates();phase='hold';elapsed=0;text($('effect'),'Original photograph');}
+  if(opacity===1){index=b;dates();setStage('single');phase='hold';elapsed=0;}
  }else if(elapsed>=hold){if(index>=n-1){pause();return;}advance();}
  raf=requestAnimationFrame(tick);
 }
 $('play').onclick=()=>{
  if(!ready||n<2)return;if(playing){pause();return;}
  if(mode!=='playback')selectMode('playback');
- if(index>=n-1){index=0;a=0;b=1;phase='hold';elapsed=0;render();}
+ if(index>=n-1){index=0;a=0;b=0;phase='hold';elapsed=0;render();}
  playing=true;last=performance.now();text($('play'),'Ⅱ Pause');$('play').setAttribute('aria-label','Pause timeline');raf=requestAnimationFrame(tick);
 };
 document.addEventListener('visibilitychange',()=>{if(document.hidden)pause();});
