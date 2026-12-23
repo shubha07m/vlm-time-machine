@@ -20,18 +20,39 @@ festival-street photographs. Some outputs fail JSON validation; valid responses 
 still contain unsupported claims. Training, teacher selection and formal evaluation
 remain future work.
 
-## Open the Time Machine
+## Local environment
 
-Use the lightweight UI environment; it contains no PyTorch, Transformers or weights:
+Use one local environment for collection, inference, visualization, approved conversion
+and upcoming training/reporting work:
 
 ```sh
-conda env create -f environment-ui.yml
-conda activate vlm-time-machine-ui
+conda env create -f environment-local.yml
+conda activate vlm-time-machine
+```
+
+The verified ML pins remain unchanged. Gradio 6.16.0 / client 2.5.0 share
+huggingface-hub 0.36.0 with Transformers 4.57.3; the previous Gradio 6.34.0 requires
+an incompatible Hub version. PEFT 0.18.0, Accelerate 1.12.0 and Matplotlib 3.10.8
+are installed and import-tested. Training/backward execution remains unverified.
+The UI still runs on CPU and loads no VLM even though ML packages are available.
+
+Verified on Apple M4 Max/macOS: all103 regression tests, collection loading, cached
+MPS inference and actual Chrome playback/selection/refresh pass.
+
+The three original environments and their YAML files remain available for rollback
+until user acceptance. Do not update or remove them as part of routine setup.
+A future RunPod environment will use compatible CUDA wheels with the same core
+application pins and shared code; the local YAML is not a CUDA lockfile.
+
+## Open the Time Machine
+
+```sh
+conda activate vlm-time-machine
 python scripts/app.py
 ```
 
 Open **http://127.0.0.1:7860**. The application binds to loopback with sharing disabled.
-Pins: Python 3.12.12, Pillow 12.0.0 and Gradio 6.34.0.
+Pins: Python 3.12.12, Pillow 12.0.0 and Gradio 6.16.0.
 
 1. The strongest available demo opens automatically. Select another **place** to
    see all its active photographs, including photographs outside internal sequences.
@@ -83,11 +104,10 @@ This is a local prototype, without uploads, exports, live inference or deploymen
 
 ## Collect or preview
 
-Use the separate CPU-only environment, pinned to Python 3.12.12 / Pillow 12.0.0:
+Collection remains CPU-only within the unified environment:
 
 ```sh
-conda env create -f environment-collection.yml
-conda activate vlm-time-machine-data
+conda activate vlm-time-machine
 python scripts/collect_data.py --count 300
 python scripts/collect_data.py --query "Kolkata India" --count 50
 python scripts/collect_data.py --query "Park Street Kolkata Christmas" --count 20
@@ -157,8 +177,7 @@ is documented in [ARCHITECTURE.md](ARCHITECTURE.md#migration-and-historical-refe
 ## Offline VLM inference
 
 ```sh
-conda env create -f environment-inference.yml
-conda activate vlm-time-machine-inference
+conda activate vlm-time-machine
 python scripts/infer.py --list-sequences
 python scripts/infer.py --sequence phenocam-harvard-2026 --image-count 4 --inspect-inputs
 python scripts/infer.py --sequence phenocam-harvard-2026 --image-count 4 --local-files-only
@@ -257,7 +276,7 @@ is versioned, not a complete cross-platform lockfile.
 ## Approved SFT conversion
 
 The converter is implemented; training and real dataset generation are not.
-Use the collection environment for a genuinely reviewed record (placeholder paths):
+Use the unified environment for a genuinely reviewed record (placeholder paths):
 
 ```sh
 python scripts/convert_sft.py --data-root data --result data/inference/RESULT.json --review data/training/reviews/RESULT.json --split-plan data/training/location-splits.json --output data/training/EXAMPLE.jsonl
@@ -279,7 +298,8 @@ not promise identical tokenization across model families.
 ## Verify and continue
 
 ```sh
-conda activate vlm-time-machine-data
+conda activate vlm-time-machine
+python -m pip check
 python -m unittest discover -s tests -v
 ```
 

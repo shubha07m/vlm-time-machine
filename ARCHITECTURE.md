@@ -7,11 +7,27 @@ reasoning, a read-only visualization product and an approval-gated SFT converter
 It supports irregular observations at different temporal scales without equating
 duration with transformation. Training and formal evaluation remain planned.
 
-Core inference uses Hugging Face Transformers/PyTorch. The CPU-only Gradio UI and
-collection environments remain separate from the model environment. Configuration
+Core inference uses Hugging Face Transformers/PyTorch. One local Conda environment,
+`vlm-time-machine`, supplies collection, inference, CPU-only UI and future training/
+reporting dependencies. Sharing packages does not couple playback to model loading. Configuration
 controls checkpoint, device, dtype, memory/generation limits and portable paths.
 No model-specific formatting belongs in the task harness; no task or date logic
 belongs in the model adapter. Ordinary playback makes no VLM calls.
+
+## Local runtime boundary
+
+`environment-local.yml` pins Python 3.12.12, Pillow 12.0.0, PyTorch 2.9.1,
+torchvision 0.24.1, Transformers 4.57.3, Hub 0.36.0, tokenizers 0.22.1,
+safetensors 0.7.0 and NumPy 2.3.5. Gradio 6.16.0/client 2.5.0 avoid the previous
+UI release's incompatible Hub requirement without changing application code.
+PEFT 0.18.0, Accelerate 1.12.0 and Matplotlib 3.10.8 provide upcoming training and
+reporting dependencies; imports do not establish MPS backward or LoRA correctness.
+
+The local environment was cloned from inference; all three original environments
+remain intact until user acceptance. Package caches and model weights remain shared
+outside environment specifications. Future CUDA execution uses a separate environment
+with matching application versions and explicitly selected PyTorch CUDA wheels,
+not an export of Mac-specific builds. No CUDA environment or training was created.
 
 ## Files and responsibilities
 
@@ -40,7 +56,8 @@ belongs in the model adapter. Ordinary playback makes no VLM calls.
 | `ui_viewer.html` | Manual reveal, chronological scrub, fixed-timing browser animation, synchronized captions, scoped interpretations and collapsed detail. |
 | `tests/test_temporal_profile.py`, `test_temporal_inference.py` | Date arithmetic, scope, evidence-first contract and actual adapter-bound input isolation. |
 | Existing collection/inference/SFT/UI tests | Regression, concurrent snapshots, legacy/new conversion, rights/splits, historical paths and read-only rendering. |
-| `environment-collection.yml`, `environment-inference.yml`, `environment-ui.yml` | Separate versioned environments; UI needs no model dependencies. |
+| `environment-local.yml` | Standard local environment: preserved ML pins, compatible Gradio, PEFT/Accelerate and plotting dependencies. |
+| `environment-collection.yml`, `environment-inference.yml`, `environment-ui.yml` | Preserved original specifications and rollback environments pending user acceptance. |
 
 All scripts are under `scripts/`, configuration under `configs/`. README describes
 usage; PROGRESS preserves decisions and measurements; ignored PROJECT is local

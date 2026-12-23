@@ -2235,3 +2235,87 @@ execution, derived scopes and the current converter gate. Existing implementatio
 changes are preserved. No commit/push/merge. Next work is a separately authorized
 small format-enforcement compatibility check and curated local toy multimodal LoRA
 SFT; no scaled supervision or training is authorized by this campaign.
+
+
+## Unified local environment — 2026-12-22
+
+User authorized consolidation after a read-only audit against frozen Training Plan
+V3.1. Standard local environment is now `vlm-time-machine`; the three original
+Conda environments and YAML specifications remain intact pending personal acceptance.
+No application, harness, adapter, profiler, collector or training-contract code changed.
+The training plan PDF is unchanged; no student download or training was performed.
+
+Preserved Python3.12.12, Pillow12.0.0, pip25.3, torch2.9.1, torchvision0.24.1,
+Transformers4.57.3, Hub0.36.0, tokenizers0.22.1, safetensors0.7.0 and NumPy2.3.5.
+Installed Gradio6.16.0/client2.5.0, PEFT0.18.0, Accelerate1.12.0 and
+Matplotlib3.10.8; resolved psutil7.2.2. Previous Gradio6.34.0/client2.7.2 require
+Hub>=1.16 while Transformers requires Hub<1.0. Choosing compatible Gradio preserved
+the verified ML foundation. Actual browser checks confirm the existing APIs work;
+no two-environment fallback or UI rewrite was necessary. Future CUDA/RunPod remains
+a separate environment with shared code/common pins and explicitly chosen CUDA wheels.
+
+Cloned inference offline rather than renaming/modifying it. Conda25.1.1's channel
+plugin failed before cloning, including with conda-forge explicitly selected. A
+command-local plugin disable and classic solver completed the cache-based clone:
+
+```sh
+CONDA_NO_PLUGINS=true CONDA_SOLVER=classic CONDA_REPORT_ERRORS=false conda create -n vlm-time-machine --clone vlm-time-machine-inference --offline --override-channels -c conda-forge -y
+```
+
+Installed exactly the pip entries from `environment-local.yml` into the clone using
+a temporary requirements file; pip retained every ML pin. Fresh installations use
+`conda env create -f environment-local.yml`. If the same local Conda plugin failure
+occurs, prefix that command with `CONDA_NO_PLUGINS=true CONDA_SOLVER=classic
+CONDA_REPORT_ERRORS=false`; no global Conda configuration or plugin was changed.
+
+Verification:
+- `pip check`: no broken requirements; all ML/UI/PEFT/Accelerate/plotting imports pass.
+  A real Matplotlib Agg PNG renders successfully. Imports do not verify LoRA training.
+- 103/103 regression tests pass in2.466s. All33 sequences load in original order with
+  correct snapshot hashes/RGB images;225 unique sequence members. All234 registry
+  images, including those outside sequences, resolve/checksum/decode successfully.
+  The manifest has26 location records; UI identity grouping still yields25 places.
+- Cached `nps-piegan` two-image generation is valid temporal-v3/schema2/envelope3,
+  metadata/profile ON, MPSfloat16 SDPA, unchanged revision
+  `ebb281ec70b05090aa6165b016eac8ec08e71b17` and generation settings. Model load7.71s,
+  generation63.24s,1,957input/527output tokens; real pixels `[1976,1536]` and no limit
+  exhaustion. Saved `data/inference/20261223T053622534092Z-c99c11915d8f.json`.
+  An initial `nps-sperry` shorthand was rejected as an unknown sequence before any
+  model load or generation; corrected to an actual manifest sequence, not a retry of
+  a generated answer. Structural validity remains distinct from factual approval.
+- Real isolated Chrome against Gradio6.16.0 verifies searchable Harvard/Victoria/
+  Piegan selection, all12 Harvard photographs, loaded images, exact synchronized
+  saved captions, comparison slider, scrub/thumbnails, play/pause/resume and multiple
+  intermediate crossfade opacities. Refresh completes and the new Piegan result is
+  selected without restarting the server. Initial browser-driver checks incorrectly
+  required iframe replacement and used incomplete key events; correcting only the
+  temporary driver verified normal behavior. No product fix was needed. Gradio emits nonblocking Starlette deprecation warnings.
+- All476 pre-existing protected data/PDF file hashes match; original three pip
+  inventories and Conda histories are unchanged. No caches cleaned or originals
+  removed. Temporary browser/UI verification processes are stopped after checks.
+
+Free disk17.21GiB before → approximately16.04GiB after installation/verification
+(~1.17GiB net decrease, including temporary browser/cache activity);16.06GiB after
+stopping verification processes. Values fluctuate
+with the host; no model cache duplication was needed. Keep the plan's10GiB projected
+reserve before any future student download. Local MPS FP32 backward, masking,
+LoRA updates and fresh-process reload remain the next training gates, not established
+by this environment migration. Training Plan V3.1 remains frozen.
+
+Standard verification/launch:
+
+```sh
+conda activate vlm-time-machine
+python -m pip check
+python -m unittest discover -s tests -q
+HF_HUB_OFFLINE=1 TRANSFORMERS_OFFLINE=1 python scripts/infer.py --sequence nps-piegan --image-count 2 --device mps --local-files-only
+python scripts/app.py
+```
+
+Retirement requires the user's later acceptance; no removal command was executed.
+Rollback is activation of the original data/inference/UI environment. After acceptance,
+activate `vlm-time-machine` and remove only the explicitly retired originals with
+`conda env remove -n vlm-time-machine-data`,
+`conda env remove -n vlm-time-machine-inference` and
+`conda env remove -n vlm-time-machine-ui`. Do not clean shared caches as part of this.
+No commit or push.
