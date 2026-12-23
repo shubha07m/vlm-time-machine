@@ -42,8 +42,8 @@ def plan(catalog, config, name, manifest_hash):
             ids = [a['id'], b['id']]
             common = dict(location_id=place['id'], location=place['name'], image_ids=ids,
                           captures=[r.get('capture') for r in (a, b)])
-            result = catalog['results'].get('|'.join(ids + ['on', 'on']))
-            if result and result['harness'] == 'temporal-v3':
+            result = catalog.get('schema3_results', {}).get('|'.join(ids + ['on', 'on']))
+            if result and result['harness'] == infer.harness.VERSION:
                 reused.append(dict(common, result=result['result']))
                 continue
             try:
@@ -73,8 +73,8 @@ def plan(catalog, config, name, manifest_hash):
                 priority=[-int(place['coverage']['on:on']['valid'] > 0),
                           -int(a.get('source') == b.get('source') == 'phenocam'), place['id'], index]))
     jobs.sort(key=lambda j: j.pop('priority'))
-    return dict(campaign_version=1, campaign=name, created_at=datetime.now(timezone.utc).isoformat(),
-        candidate_supervision_only=True, config=config, harness=infer.harness_for(config['harness']).identity(),
+    return dict(campaign_version=2, generated_output_schema_version=3, result_schema_version=4, campaign=name, created_at=datetime.now(timezone.utc).isoformat(),
+        candidate_supervision_only=True, config=config, harness=infer.harness.identity(),
         manifest_sha256=manifest_hash, total_transitions=len(jobs)+len(reused)+len(skipped),
         reused=reused, skipped=skipped, jobs=jobs, initial_coverage=app.coverage_report(catalog))
 
@@ -114,7 +114,7 @@ def record_result(job, path, summary):
         result['model']['requested_revision'] != summary['config']['revision'] or
         result['metadata_mode'] != 'on' or result['temporal_profile_mode'] != 'on'):
         raise ValueError('Saved campaign attempt provenance mismatch')
-    validation = infer.harness_for('temporal-v3').parse_response(result['raw_response'], result['alias_map']) if result['raw_response'] is not None else None
+    validation = infer.harness.parse_response(result['raw_response'], result['alias_map']) if result['raw_response'] is not None else None
     if result['status'] == 'valid' and (not validation or not validation['valid'] or validation['output'] != result['output']):
         raise ValueError('Saved campaign validation mismatch')
     job.update(state=result['status'], sha256=digest(raw), inference_seconds=result['inference_seconds'],
@@ -125,7 +125,7 @@ def record_result(job, path, summary):
 def statistics(summary):
     """Count attempts separately from reused coverage and uncertain interrupted calls."""
     jobs = summary['jobs']
-    states = {s: sum(j['state'] == s for j in jobs) for s in ('pending','started','valid','invalid','runtime_error','interrupted')}
+    states = {s: sum(j['state'] == s for j in jobs) for s in ('pending','started','valid','invalid','runtime_error','unusable_input','interrupted')}
     generated = states['valid'] + states['invalid']
     return dict(states=states, planned=len(jobs), attempted=sum(j['state'] != 'pending' for j in jobs),
         structural_validity_rate=states['valid']/generated if generated else None,
@@ -136,6 +136,8 @@ def statistics(summary):
 
 def execute(summary, summary_path, manifest, root, *, adapter_factory=infer.Qwen3VLAdapter, runtime_factory=infer.runtime_info):
     """Reuse one loaded model; journal before generation and never retry an uncertain call."""
+    if summary.get('campaign_version') != 2 or summary.get('harness') != infer.harness.identity():
+        raise ValueError('Historical campaign is read-only; use a new explicit temporal-v4 campaign name')
     output = infer.paths(summary['config'])[2]
     for job in summary['jobs']:
         path = output / job['output']
@@ -144,7 +146,7 @@ def execute(summary, summary_path, manifest, root, *, adapter_factory=infer.Qwen
                 record_result(job, path, summary)
             else:
                 job.update(state='interrupted', reason='Started call has no saved response; not repeated automatically.')
-        elif job['state'] in ('valid', 'invalid', 'runtime_error'):
+        elif job['state'] in ('valid', 'invalid', 'runtime_error', 'unusable_input'):
             if not path.exists() or digest(path.read_bytes()) != job['sha256']:
                 raise ValueError('Completed attempt changed or disappeared: '+str(path))
         elif job['state'] == 'pending' and path.exists():
@@ -198,13 +200,17 @@ def main(argv=None):
     if not re.fullmatch(r'[a-zA-Z0-9][a-zA-Z0-9_-]{0,63}', args.campaign):
         raise ValueError('Campaign name must be a simple portable identifier')
     config, inspect = infer.read_config(remaining)
-    if inspect or config['harness'] != 'temporal-v3' or config['metadata'] != 'on' or infer.profile_mode(config) != 'on':
-        raise ValueError('Campaign requires temporal-v3, metadata ON and profile ON')
+    if inspect or config['harness'] != infer.harness.VERSION or config['metadata'] != 'on' or infer.profile_mode(config) != 'on':
+        raise ValueError('Campaign requires temporal-v4, metadata ON and profile ON')
     config.update(local_files_only=True, temporal_profile='on', image_count=2)
     root, manifest_path, output = infer.paths(config)
     if manifest_path != root/'collected/manifest.json' or output != root/'inference':
         raise ValueError('Campaign uses the existing unified manifest and inference directory')
     directory = output/'campaigns'/args.campaign
+    if (directory/'summary.json').exists():
+        saved = json.loads((directory/'summary.json').read_bytes())
+        if saved.get('campaign_version') != 2 or saved.get('harness') != infer.harness.identity():
+            raise ValueError('Historical campaign is read-only; use a new explicit temporal-v4 campaign name')
     directory.mkdir(parents=True, exist_ok=True)
     with (directory/'campaign.lock').open('a') as lock:
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
@@ -214,7 +220,7 @@ def main(argv=None):
             summary = json.loads(summary_path.read_bytes())
             raw = snapshot_path.read_bytes()
             if (summary['config'] != config or summary['manifest_sha256'] != digest(raw) or
-                summary['harness'] != infer.harness_for(config['harness']).identity() or summary['implementation'] != implementation):
+                summary['harness'] != infer.harness.identity() or summary['implementation'] != implementation):
                 raise ValueError('Resume configuration, implementation, harness or snapshot changed')
         else:
             raw, catalog = snapshot(root, manifest_path)

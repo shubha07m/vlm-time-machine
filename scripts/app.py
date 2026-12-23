@@ -15,7 +15,7 @@ from PIL import Image
 if __package__ in (None, ''):
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from scripts.collect_data import capture_interval, load_observations, resolve_image, result_registry, physical_location
-from scripts.vlm_harness_v3 import result_harness
+from scripts.result_reader import read_output, display_transitions
 from scripts import temporal_profile as temporal
 
 READ_ERRORS = (OSError, ValueError, KeyError, TypeError, IndexError, AttributeError)
@@ -72,7 +72,8 @@ def coverage_for(rows, results, invalid_pairs, condition):
     return dict(valid=valid, total=total, invalid=invalid, missing=total-valid-invalid,
                 fraction=valid/total if total else 0,
                 comparable=sum(results.get(k, {}).get('status') == 'good' for k in keys),
-                status='complete' if total and valid == total else 'partial' if valid else 'pending')
+                status='complete' if total and valid == total else 'partial' if valid else 'pending',
+                schema3_valid=sum(results.get(k, {}).get('generated_schema') == 3 for k in keys))
 
 
 def rank_locations(locations, condition='on:on'):
@@ -90,7 +91,7 @@ def rank_locations(locations, condition='on:on'):
 def location_label(place, condition):
     """Show structural coverage for the currently selected saved inference condition."""
     c = place['coverage'][condition]
-    return f"{place['name']} · {len(place['rows'])} photos · {c['valid']}/{c['total']} analyzed · {c['status']}"
+    return f"{place['name']} · {len(place['rows'])} photos · {c['valid']}/{c['total']} analyzed · {c['schema3_valid']} Schema 3 · {c['status']}"
 
 
 def add_journeys(root, manifest, sequences, locations, results, invalid_pairs):
@@ -169,7 +170,9 @@ def coverage_report(catalog):
             image_ids=ids, coverage=place['coverage'], available_conditions=sorted(available),
             adjacent_analyzed_conditions=[k for k, v in place['coverage'].items() if v['valid']],
             chronology_ambiguities=len(place['chronology_notes']),
-            temporal_profile=profile_for(place['rows'], 'full_sequence')))
+            temporal_profile=profile_for(place['rows'], 'full_sequence'),
+            historical_coverage={option: coverage_for(place['rows'], catalog.get('historical_results', {}), {}, option) for _,option in CONDITIONS},
+            schema3_coverage={option: coverage_for(place['rows'], catalog.get('schema3_results', {}), catalog.get('invalid_schema3_pairs', {}), option) for _,option in CONDITIONS}))
     return report
 
 
@@ -232,7 +235,8 @@ def read_catalog(data_root, previous=None):
         sequences.sort(key=lambda s: (s['name'].casefold(), s['label']))
     except READ_ERRORS:
         return dict(previous or dict(sequences=[], locations=[], results={}), notice='Collection temporarily unavailable. Your last selection is retained; refresh again shortly.')
-    results, invalid_pairs, ignored = {}, {}, 0
+    results, historical_results, schema3_results = {}, {}, {}
+    invalid_pairs, invalid_schema3_pairs, ignored = {}, {}, 0
     for path in sorted((root / 'inference').glob('*.json')):
         if path.name == 'demo_report.json':
             continue
@@ -243,34 +247,19 @@ def read_catalog(data_root, previous=None):
                 raise ValueError('Invalid saved result')
             if saved.get('metadata_mode') not in ('on', 'off'):
                 raise ValueError('Unsupported output contract')
-            if saved.get('result_schema_version', 2) not in (2, 3):
-                raise ValueError('Unsupported result envelope')
-            harness = result_harness(saved, exact=False)
-            mapping = saved['alias_map']
-            if list(mapping.values()) != saved['image_ids'] or [r['id'] for r in saved['observations']] != saved['image_ids']:
-                raise ValueError('Inconsistent image references')
-            parsed = harness.parse_response(saved['raw_response'], mapping)
-            if not parsed['valid'] or parsed['output'] != saved['output'] or parsed['parsed_output'] != saved['parsed_output']:
-                raise ValueError('Inconsistent saved analysis')
             _, _, registry = result_registry(saved, root)
-            if saved.get('result_schema_version') == 3:
-                temporal.validate_temporal_result(saved, registry)
-            output = saved['output']
-            for suitability in output['pair_suitability']:
-                a, b = suitability['from_image_id'], suitability['to_image_id']
-                caption = next(c for c in output['transition_captions'] if (c['from_image_id'], c['to_image_id']) == (a, b))
-                pair = {a, b}
-                item = dict(status=suitability['status'], reason=suitability['reason'], caption=caption['text'],
-                    persistent=[p for p in output['persistent_elements'] if pair <= {e['image_id'] for e in p['evidence']}],
-                    changes=[p for p in output['changes'] if (p['from_image_id'], p['to_image_id']) == (a, b)],
-                    uncertainties=[p['description'] for p in output['uncertainties'] if pair.intersection(p['image_ids'])],
-                    result=path.name, model=saved.get('model', {}).get('id', saved.get('effective_config', {}).get('model_id', 'Saved model')),
+            output = read_output(saved, registry)
+            for transition in display_transitions(saved, output):
+                item = dict(transition, result=path.name,
+                    model=saved.get('model', {}).get('id', saved.get('effective_config', {}).get('model_id', 'Saved model')),
                     created_at=saved.get('created_at', ''), mode=saved['metadata_mode'],
-                    profile=saved.get('temporal_profile_mode', 'off'), window_image_ids=saved['image_ids'],
-                    interpretation=output.get('temporal_interpretation'), harness=harness.VERSION)
+                    profile=saved.get('temporal_profile_mode', 'off'),
+                    harness=saved.get('harness', {}).get('version', 'temporal-v2'))
+                a, b = item.pop('from_image_id'), item.pop('to_image_id')
                 key = '|'.join((a, b, item['mode'], item['profile']))
-                if key not in results or (item['created_at'], item['result']) > (results[key]['created_at'], results[key]['result']):
-                    results[key] = item
+                contract_results = schema3_results if item['generated_schema'] == 3 else historical_results
+                if key not in contract_results or (item['created_at'], item['result']) > (contract_results[key]['created_at'], contract_results[key]['result']):
+                    contract_results[key] = item
         except READ_ERRORS + (StopIteration,):
             ignored += 1
             if not isinstance(saved, dict):
@@ -280,13 +269,18 @@ def read_catalog(data_root, previous=None):
             condition = f'{mode}:{setting}'
             if isinstance(ids, list) and all(isinstance(i, str) and i in images for i in ids) and condition in dict((v, k) for k, v in CONDITIONS):
                 for a, b in zip(ids, ids[1:]):
-                    invalid_pairs.setdefault('|'.join((a, b, condition.replace(':', '|'))), []).append(path.name)
+                    key = '|'.join((a, b, condition.replace(':', '|')))
+                    invalid_pairs.setdefault(key, []).append(path.name)
+                    if saved.get('generated_output_schema_version') == 3:
+                        invalid_schema3_pairs.setdefault(key, []).append(path.name)
+    results = dict(historical_results, **schema3_results)
     notice = f"{len(sequences)} sequences · {len(images)} photographs · Local, precomputed analysis"
     if ignored:
         notice += f' · {ignored} unavailable or invalid analysis file(s) hidden'
     journeys, locations = add_journeys(root, manifest, sequences, locations, results, invalid_pairs)
     return dict(sequences=sequences, journeys=journeys, locations=locations, manifest=manifest,
-                results=results, invalid_pairs=invalid_pairs, notice=notice)
+                results=results, historical_results=historical_results, schema3_results=schema3_results,
+                invalid_pairs=invalid_pairs, invalid_schema3_pairs=invalid_schema3_pairs, notice=notice)
 
 
 def image_uri(image):

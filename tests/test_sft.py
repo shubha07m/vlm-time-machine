@@ -27,7 +27,7 @@ class ConversionTests(unittest.TestCase):
         for i, day in enumerate(('2024-03-15', '2024-06-15')):
             filename = f'harvard_{day.replace("-", "_")}_120000.jpg'
             path = self.manifest_path.parent / filename
-            Image.new('RGB', (16, 16), (i * 100, 80, 10)).save(path)
+            image=Image.new('RGB', (16, 16), (i * 100, 80, 10));image.putpixel((0,0),(230,100,60));image.save(path)
             row = c.base_record(source, day, filename, 'https://phenocam.nau.edu/example.jpg',
                                 c.capture(day, day, source['discovery_url']), 'Fixture creator',
                                 'Fixture attribution', 'CC BY 4.0', 'https://creativecommons.org/licenses/by/4.0/',
@@ -38,20 +38,14 @@ class ConversionTests(unittest.TestCase):
         self.manifest, _ = c.manifest_for(rows, 'synthetic', {}, self.limits)
         c.atomic_json(self.manifest_path, self.manifest)
         self.split_path = self.root / 'splits.json'
-        self.split = dict(schema_version=1, locations={'phenocam:harvard': dict(physical_location_id='harvard-forest', split='train'),
-                           'other:harvard-view': dict(physical_location_id='harvard-forest', split='train')})
+        self.split = dict(schema_version=1, locations={'phenocam:harvard': dict(physical_location_id='harvard', split='train'),
+                           'other:harvard-view': dict(physical_location_id='harvard', split='train')})
         c.atomic_json(self.split_path, self.split)
         self.review_path = self.root / 'review.json'
 
-    def example(self, mode='on', version='temporal-v2', profile='auto'):
-        output = dict(schema_version=1, image_ids=['I01', 'I02'], persistent_elements=[], changes=[], uncertainties=[],
-                      pair_suitability=[dict(from_image_id='I01', to_image_id='I02', status='good', reason='Shared view.')],
-                      transition_captions=[dict(from_image_id='I01', to_image_id='I02', text='A shared view.')])
-        if version == 'temporal-v3':
-            output['schema_version'] = 2
-            output['temporal_interpretation'] = dict(image_ids=['I01', 'I02'], evidence=[],
-                observed_pattern='Synthetic fixture; no supported transformation.', transformation_type='indeterminate')
-            output['uncertainties'] = [dict(image_ids=['I01', 'I02'], description='Synthetic fixture cannot establish a transformation.')]
+    def example(self, mode='on', version='temporal-v4', profile='auto'):
+        from tests.test_schema3 import answer
+        output = answer()
         raw = json.dumps(output, indent=2, ensure_ascii=False)
         class Adapter:
             identifier, version, device, dtype, revision = 'fixture', '1', 'cpu', 'float32', 'fixture-revision'
@@ -65,7 +59,7 @@ class ConversionTests(unittest.TestCase):
         self.result_path = sorted((self.root / 'inference').glob('*.json'))[-1]
         self.result = json.loads(self.result_path.read_text())
         # Approval is a separate synthetic review; accepted text need not equal raw text.
-        output['transition_captions'][0]['text'] = 'Reviewed visual evidence — no claim of change.'
+        output['transitions'][0]['caption'] = 'Reviewed visual evidence — no claim of change.'
         accepted = json.dumps(output, ensure_ascii=False, indent=4) + '\n'
         self.review = dict(schema_version=1, status='approved', reviewer='Synthetic fixture reviewer',
                            reviewed_at='2026-12-21T00:00:00Z', source_result_sha256=c.digest(self.result_path.read_bytes()),
@@ -81,10 +75,10 @@ class ConversionTests(unittest.TestCase):
     def convert(self):
         return sft.convert(self.result_path, self.review_path, self.split_path, self.root)
 
-    def test_v3_exact_parity_three_conditions_and_curated_order(self):
+    def test_current_exact_parity_three_conditions_and_curated_order(self):
         for mode, profile in [('on', 'on'), ('on', 'off'), ('off', 'off')]:
-            example = self.example(mode, 'temporal-v3', profile)
-            self.assertEqual(example['generated_output_schema_version'], 2)
+            example = self.example(mode, 'temporal-v4', profile)
+            self.assertEqual(example['generated_output_schema_version'], 3)
             self.assertEqual(example['temporal_profile_mode'], profile)
             for saved, converted in zip(self.result['model_visible_messages'], example['messages']):
                 self.assertEqual(saved['role'], converted['role'])
@@ -93,14 +87,15 @@ class ConversionTests(unittest.TestCase):
                     if a['type'] == 'text': self.assertEqual(a, b)
             self.assertEqual(example['messages'][-1]['content'][0]['text'], self.review['accepted_response'])
             self.assertEqual(example['provenance']['temporal_profiles'], self.result['temporal_profiles'])
+        # Key order is a generation preference, not a structural conversion gate.
         accepted = json.loads(self.review['accepted_response'])
-        accepted['temporal_interpretation'] = dict(reversed(list(accepted['temporal_interpretation'].items())))
+        accepted['transitions'][0] = dict(reversed(list(accepted['transitions'][0].items())))
         self.review['accepted_response'] = json.dumps(accepted)
         c.atomic_json(self.review_path, self.review)
-        with self.assertRaisesRegex(ValueError, 'evidence-first'): self.convert()
+        self.convert()
 
-    def test_v3_tampered_profile_and_source_provenance_rejected(self):
-        self.example('on', 'temporal-v3')
+    def test_current_tampered_profile_and_source_provenance_rejected(self):
+        self.example('on', 'temporal-v4')
         for key in ('temporal_profiles', 'temporal_provenance'):
             changed = copy.deepcopy(self.result); changed[key] = {}
             c.atomic_json(self.result_path, changed)
@@ -117,7 +112,7 @@ class ConversionTests(unittest.TestCase):
         c.atomic_json(self.manifest_path, self.manifest)
         with self.assertRaisesRegex(ValueError, 'not approved'): self.convert()
 
-    def test_v3_subset_replays_full_snapshot_without_exposing_it(self):
+    def test_current_subset_replays_full_snapshot_without_exposing_it(self):
         third = copy.deepcopy(self.manifest['images'][-1])
         third.update(id='phenocam-third', source_id='third.jpg', path='third.jpg',
                      capture=c.capture('2024-09-15', '2024-09-15', 'fixture-date-source'))
@@ -127,7 +122,7 @@ class ConversionTests(unittest.TestCase):
         self.manifest['images'].append(third)
         self.manifest['sequences'][0]['image_ids'].append(third['id'])
         c.atomic_json(self.manifest_path, self.manifest)
-        example = self.example('on', 'temporal-v3')
+        example = self.example('on', 'temporal-v4')
         self.assertEqual(example['provenance']['temporal_profiles']['full_sequence']['observation_count'], 3)
         self.assertEqual(example['provenance']['temporal_profiles']['selected_window']['observation_count'], 2)
         self.assertNotIn('2024-09-15', json.dumps(example['messages']))
@@ -144,7 +139,7 @@ class ConversionTests(unittest.TestCase):
                 c.atomic_json(self.manifest_path, dict(self.manifest, updated_at='concurrent replacement'))
             return validate(row, **kwargs)
         with patch.object(c, 'validate_record', side_effect=concurrent):
-            self.example('on', 'temporal-v3')
+            self.example('on', 'temporal-v4')
         self.assertTrue(changed)
         self.assertEqual(self.result['manifest']['sha256'], c.digest(original))
 
@@ -202,7 +197,7 @@ class ConversionTests(unittest.TestCase):
             self.assertTrue(h.parse_response(example['messages'][-1]['content'][0]['text'], example['alias_map'])['valid'])
             text = example['messages'][1]['content'][0]['text']
             self.assertEqual('Application-supplied context:' in text, mode == 'on')
-            self.assertEqual([b['text'] for b in example['messages'][1]['content'] if b['type']=='text'][1:], ['I01', 'I02'])
+            self.assertEqual([b['text'] for b in example['messages'][1]['content'] if b['type']=='text' and b['text'] in ('I01','I02')], ['I01', 'I02'])
 
     def test_approval_and_invalid_response_rejections(self):
         self.example()
@@ -270,6 +265,54 @@ class ConversionTests(unittest.TestCase):
             self.assertEqual(converted, example)
             for image in converted['images']:
                 self.assertEqual(c.digest((root / image['path']).read_bytes()), image['sha256'])
+
+    def test_explicit_three_partition_exports_and_wrong_partition(self):
+        self.example()
+        for partition in ('train', 'validation', 'test'):
+            plan = copy.deepcopy(self.split)
+            for entry in plan['locations'].values(): entry['split'] = partition
+            c.atomic_json(self.split_path, plan)
+            example = sft.convert(self.result_path, self.review_path, self.split_path, self.root, split=partition)
+            self.assertEqual(example['split'], partition)
+            if partition != 'train':
+                with self.assertRaisesRegex(ValueError, 'requested split'): self.convert()
+        plan['locations']['phenocam:harvard']['physical_location_id'] = 'invented-location'
+        c.atomic_json(self.split_path, plan)
+        with self.assertRaisesRegex(ValueError, 'registry'):
+            sft.convert(self.result_path, self.review_path, self.split_path, self.root, split='test')
+
+    def test_invalid_teacher_independent_corrected_target_and_provenance(self):
+        self.example()
+        for raw in ('{broken', '{"transitions": []}'):
+            parsed = h.parse_response(raw, self.result['alias_map'])
+            result = dict(self.result, raw_response=raw, status='invalid',
+                          validation=dict(valid=False, errors=parsed['errors']),
+                          parsed_output=parsed['parsed_output'], output=None)
+            c.atomic_json(self.result_path, result)
+            c.atomic_json(self.review_path, dict(self.review, source_result_sha256=c.digest(self.result_path.read_bytes())))
+            example = self.convert()
+            self.assertEqual(example['provenance']['raw_response'], raw)
+            self.assertEqual(example['messages'][-1]['content'][0]['text'], self.review['accepted_response'])
+            c.atomic_json(self.review_path, dict(self.review, status='pending', source_result_sha256=c.digest(self.result_path.read_bytes())))
+            with self.assertRaisesRegex(ValueError, 'approval'): self.convert()
+
+    def test_historical_prompts_and_application_fallback_not_supervision(self):
+        self.example()
+        for change in (dict(harness=dict(version='temporal-v3', sha256='historical')),
+                       dict(response_origin='application_input_check')):
+            c.atomic_json(self.result_path, dict(self.result, **change))
+            c.atomic_json(self.review_path, dict(self.review, source_result_sha256=c.digest(self.result_path.read_bytes())))
+            with self.assertRaises(ValueError): self.convert()
+
+    def test_duplicate_identity_cannot_cross_partitions(self):
+        self.example()
+        row = copy.deepcopy(self.manifest['images'][0])
+        row.update(id='duplicate-at-other-site', location_id='other-site')
+        self.manifest['images'].append(row)
+        c.atomic_json(self.manifest_path,self.manifest)
+        self.split['locations']['phenocam:other-site'] = dict(physical_location_id='other-site',split='test')
+        c.atomic_json(self.split_path,self.split)
+        with self.assertRaisesRegex(ValueError,'Image identity crosses'): self.convert()
 
 
 if __name__ == '__main__':

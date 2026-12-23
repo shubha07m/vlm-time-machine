@@ -2319,3 +2319,167 @@ activate `vlm-time-machine` and remove only the explicitly retired originals wit
 `conda env remove -n vlm-time-machine-inference` and
 `conda env remove -n vlm-time-machine-ui`. Do not clean shared caches as part of this.
 No commit or push.
+
+
+## Episode 015B — Schema 3 consolidation — verified 2026-12-23
+
+Approved decision: one transition-centric generated contract removes parallel arrays,
+window classification and bookkeeping from the small student's target. Application
+computes calendar context; model supplies pairwise visual evidence and concise temporal
+interpretation. Schema3/temporal-v4/envelope4 replaces active generation, not historical
+files. Semantic grounding remains human/evaluation work, not keyword validation.
+
+Inventory protects488 existing artifacts (SHA-256 ledger in ignored
+`data/inference/schema3_migration/inventory.json`). Baseline103 tests pass; exact catalog
+143/209 A transitions,234 photographs/25 physical places. Existing dependency pins held.
+New active harness validators were tested failing before implementation; first integrated
+suite113 tests passes. Seven tests tied exclusively to retired schema1/2 active validation
+and byte-frozen generation were replaced; metadata routing, calendar arithmetic, adapter,
+collection, historical display, provenance, approval and portable paths retain coverage.
+
+`result_reader.py` is isolated read-only historical structure validation and display
+projection, without old prompts or generation. `vlm_harness_v3.py` removed after routing
+consumers/tests. Calendar profiler and Qwen adapter remain byte-identical. Historical
+exact prompt reconstruction is intentionally retired; old raw messages/provenance persist.
+New supervision requires exact temporal-v4 inputs, independent approved target, original
+raw response (even invalid), rights review and registry-bound physical split. All three
+export partitions supported. No approval has occurred. Uniform decoded frames are marked
+unusable without a VLM call/output; near-uniform is advisory, darkness is not rejection.
+Historical campaigns are read-only and refused before opening their journal/lock. New
+campaigns explicitly identify contract/version2 and reuse only valid Schema3 analysis.
+All143 historical usable A transitions remain visible; no bulk inference executed.
+
+Completed exactly three cached Qwen3-VL-4B attempts; no retries or bulk campaign.
+Revision `ebb281ec70b05090aa6165b016eac8ec08e71b17`, MPS FP16/SDPA, existing
+65,536–262,144 pixel bounds, greedy seed 0 and 1,800-token limit match the corresponding
+historical runs. One model load took 7.263s. Generation totaled 45.825s; all three
+responses passed strict JSON and Schema 3 validation. No generation-limit exhaustion.
+
+| Pair / partition | Historical input/output tokens | Historical seconds | Schema 3 input/output tokens | Schema 3 seconds |
+| --- | ---: | ---: | ---: | ---: |
+| Harvard Mar15→Jun15 2026 / train | 2024 / 610 | 43.203 | 1805 / 239 | 15.596 |
+| Acadia Mar21→22 2007 / validation | 1950 / 553 | 38.959 | 1731 / 271 | 15.677 |
+| admixpasture Mar12→13 2021 / test | 1952 / 606 | 39.821 | 1733 / 259 | 14.552 |
+
+All corresponding historical responses were also structurally valid. New results are
+`data/inference/episode015b-{train,validation,test}.json`; exact comparisons, checksums,
+input inspection, coverage, screenshots and browser verification are under
+`data/inference/schema3_migration/`. Input inspection exercises A/B/C at the real message
+boundary: A/B instructions/raw context are identical except the profile block; OFF
+excludes prohibited metadata and clean image objects carry pixels only.
+
+Visual review supports leaf development at Harvard and cloud-cover/illumination changes
+at Acadia and admixpasture, with persistent scene features. Shorter output and measured
+latency are observations from three checks, not evidence of improved reasoning or
+statistical performance. Harvard's old “mid-summer” evidence and new “during summer”
+caption overstate the seasonal description; new output also omits uncertainty. Both
+Acadia captions assert dimming without sufficiently separating weather and exposure.
+The new pasture uncertainty unnecessarily doubts the visible cloud-cover change; the
+old answer better distinguishes lighting from physical transformation. These differences
+require human review, not structural repair or another schema change.
+
+Three concise, visually grounded corrected targets validate under Schema 3 and retain
+requested evidence-first order. The new self-contained review is
+`data/training/t0_review/schema3/review.html`, with six original embedded photographs,
+raw new responses, dates/profiles, correction notes, exact prompt/provenance, pending
+JSONL, per-partition reviews, split plan and checklist. The previous review remains
+byte-identical in its parent directory. All six image records remain training hold;
+all response approvals remain pending. Actual pending exports correctly fail approval.
+Synthetic approved fixtures exercise all three exports, independent correction of an
+invalid teacher response, integrity and physical-location isolation. No real dataset
+was approved/exported and no training ran.
+
+Final regression: **113 tests pass**. Browser Chrome 159.0.8154.113 on the local Gradio
+server verifies historical Sperry analysis, new Harvard/Acadia/pasture analyses, all
+12 photographs in each dense timeline, thumbnail/scrub selection, slider clipping,
+caption synchronization, pause/resume, refresh and Eiffel's missing-analysis fallback.
+Twelve distinct intermediate opacity samples verify an actual smooth crossfade; no
+uncaught viewer errors. The six embedded review images also load in the browser.
+Temporary browser-driver failures were stale/filtered dropdown selection after refresh;
+using actual focused search input resolved them without changing product behavior.
+
+All **488 protected preexisting artifacts** match their original SHA-256, including
+234 photographs, the manifest, 224 historical inference files, original proposed review
+materials, collector, profiler, adapter, environment and frozen PDF. Exactly three new
+root inference result files exist. Overall and historical A coverage remain **143/209**;
+Schema 3 coverage is **3/209** because all three new pairs were already historically
+covered. Historical analyses remain visible with their original schema labels. The
+remaining 206 transitions have no Schema 3 result; no historical campaign was repeated.
+
+README and ARCHITECTURE describe only the current active workflow and its boundaries.
+The temporal survey is explicitly historical. `docs/training_contract.md` amends frozen
+V3.1 without rewriting it: entire Schema 3 JSON is the target, temporal interpretation
+is evaluated externally, and planned classification accuracy is replaced by change-
+presence/suitability agreement and multi-label change-type metrics. Existing 2B/PEFT,
+assistant-only loss, 196 language projections, frozen vision/base, 1/1/1 split, five
+updates and fresh-process reload remain planned. No dependency versions changed.
+
+Repository checks: local documentation links, ignore rules and `git diff --check` pass;
+data, model caches, credentials and PROJECT.md remain untracked. The only removed source
+is `scripts/vlm_harness_v3.py`: all active consumers now use the authoritative harness,
+and historical validation/display is isolated in `result_reader.py`. Calendar-v1's old
+provenance helpers remain solely for historical reads to preserve computation identity.
+Temporary verification processes stopped and their isolated scripts/browser profile removed.
+No commits or pushes. The user-supplied frozen PDF remains an existing untracked file.
+
+Independent verification (no inference needed for these checks):
+
+```sh
+conda activate vlm-time-machine
+python -m unittest discover -s tests -q
+python scripts/infer.py --sequence phenocam-harvard-2026 --start-index 0 --image-count 2 --metadata on --temporal-profile on --inspect-inputs
+python scripts/app.py --coverage
+python scripts/app.py
+open data/training/t0_review/schema3/review.html
+```
+
+Future bulk command, **not executed**: `python scripts/infer_campaign.py --campaign
+schema3-collection` (use `--plan-only` to inspect first; identical command resumes).
+Next boundary: user target/rights review and authorization, then student download and
+local T0 trainer/basic reusable evaluation. Numeric MPS backward/masking/LoRA updates,
+frozen integrity and fresh reload remain unverified until that next episode.
+
+
+### Episode 015B closure — user acceptance and measured efficiency
+
+The user personally tested and accepted the updated UI and frozen Schema 3 contract.
+Closure changes documentation and repository hygiene only; no new inference, UI/code
+implementation, training, schema or dependency change. Recomputed measurements directly
+from the six saved old/new result files, verifying matched model/revision, adapter,
+MPS device/dtype, machine architecture, canonical IDs and photograph checksums:
+
+- Mean measured generation latency: 40.660918 → 15.275073 seconds, **62.433% lower**
+  (reported as 40.66 → 15.28s and 62.4%). Model loading is excluded.
+- Generated tokens: totals 1,769 → 769; means 589.6667 → 256.3333, **56.529% lower**
+  (56.5%). Approximately 590 → 256 gives 56.6% when calculated from rounded counts;
+  the exact saved totals, not the rounded approximation, define the measured reduction.
+- All three new responses pass structural validation. Sample size is three matched
+  two-image comparisons on the same model, local hardware and actual photographs.
+
+Engineering rationale: consolidate each transition's evidence, suitability, observations
+and caption; remove redundant parallel arrays and unnecessary model-generated bookkeeping;
+keep field meanings simple for a small student. This reduces the autoregressive output
+burden and measured latency here. It does not establish better reasoning quality,
+visual truth, domain generalization or statistical performance. The semantic limitations
+and proposed corrections documented above remain unresolved pending human review.
+
+Compatibility decision: retain one authoritative active inference harness and normalize
+historical records through the lightweight read-only `result_reader.py` layer into one
+common UI representation. This avoids parallel generation implementations and avoids
+regenerating historical inference merely because the contract changed. Historical records
+retain identity/provenance and useful visualization coverage, but cannot directly become
+new-contract SFT targets: Schema 3 supervision needs exact temporal-v4 inputs and an
+independently reviewed target. Overall metadata/profile-ON coverage stays **143/209**;
+new-contract coverage stays **3/209**, reported separately rather than added together.
+
+Closure regression: **113 tests pass**. All **488 protected artifact hashes match**.
+The internal frozen PDF is explicitly Git-ignored; photographs, results, pending reviews,
+local PROJECT.md and temporary artifacts are excluded from the commit. Documentation
+links, staged whitespace and the full staged file list are checked before committing.
+User-authorized commit on dev: `Simplify temporal VLM output contract and improve inference efficiency`.
+No push or merge; the user will push manually.
+
+Next milestone: actual local T0 multimodal LoRA training with the fixed 1/1/1
+train–validation–test workflow, five updates and fresh-process adapter reload. Target
+and image-rights approvals remain pending; UI/contract acceptance does not approve
+supervision. MPS training mechanics and evaluation remain to be implemented and verified.

@@ -8,3 +8,6 @@ __pycache__/
 data/
 PROJECT.md
 .idea/
+
+# Internal frozen training plan; public amendment is docs/training_contract.md.
+/docs/VLM_Time_Machine_Final_Training_Plan_V3_1.pdf

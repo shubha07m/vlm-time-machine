@@ -16,22 +16,13 @@ from scripts import collect_data as c
 
 
 def valid_output():
-    return {'schema_version': 1, 'image_ids': ['I01', 'I02'],
-            'persistent_elements': [{'description': 'Ridge.', 'evidence': [
-                {'image_id': 'I01', 'description': 'Ridge above trees.'},
-                {'image_id': 'I02', 'description': 'Same ridge.'}]}],
-            'changes': [{'description': 'Foliage.', 'from_image_id': 'I01', 'to_image_id': 'I02',
-                         'evidence': [{'image_id': 'I01', 'description': 'Bare branches.'},
-                                      {'image_id': 'I02', 'description': 'Green leaves.'}]}],
-            'uncertainties': [],
-            'pair_suitability': [{'from_image_id': 'I01', 'to_image_id': 'I02',
-                                 'status': 'good', 'reason': 'Shared ridge.'}],
-            'transition_captions': [{'from_image_id': 'I01', 'to_image_id': 'I02',
-                                    'text': 'The canopy becomes green.'}]}
+    from tests.test_schema3 import answer
+    return answer()
 
 
 def bundle():
     image = Image.new('RGB', (32, 32), 'green')
+    image.putpixel((0,0), (1,2,3))
     image.info['caption'] = 'SECRET historical change'
     image.filename = '/SECRET/1999.jpg'
     return {'manifest_sha256': hashlib.sha256(b'{}').hexdigest(),
@@ -130,43 +121,6 @@ class HarnessTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             infer.prepare_request(bundle(), c)
 
-    def test_strict_validation_and_resolution(self):
-        mapping = {'I01': 'canonical-date-1999', 'I02': 'canonical-date-2001'}
-        output = valid_output()
-        # Text coincidentally equal to an alias must not be rewritten.
-        output['transition_captions'][0]['text'] = 'I01'
-        result = h.parse_response(json.dumps(output), mapping)
-        self.assertTrue(result['valid'])
-        self.assertEqual(result['output']['image_ids'], list(mapping.values()))
-        self.assertEqual(result['output']['transition_captions'][0]['text'], 'I01')
-        mutations = [lambda x: x.update(extra='bad'), lambda x: x.update(schema_version=True),
-            lambda x: x['image_ids'].reverse(), lambda x: x['pair_suitability'].clear(),
-            lambda x: x['changes'][0]['evidence'].pop(),
-            lambda x: x['persistent_elements'][0]['evidence'].pop(),
-            lambda x: x['transition_captions'][0].update(text='x' * 161),
-            lambda x: x['changes'][0].update(to_image_id='unknown'),
-            lambda x: x['changes'][0].update(to_image_id='I01'),
-            lambda x: x['uncertainties'].append({'image_ids': ['I03'], 'description': 'Unknown.'})]
-        for mutate in mutations:
-            candidate = valid_output()
-            mutate(candidate)
-            result = h.parse_response(json.dumps(candidate), mapping)
-            self.assertFalse(result['valid'])
-            self.assertIsNone(result['output'])
-            self.assertEqual(result['parsed_output'], candidate)
-        for raw in ('```json\n{}\n```', '{"x":1,"x":2}', '{"x":NaN}', 'truncated {', '[]'):
-            self.assertFalse(h.parse_response(raw, mapping)['valid'])
-
-    def test_longer_sequence(self):
-        output = valid_output()
-        output['image_ids'].append('I03')
-        for field in ('pair_suitability', 'transition_captions'):
-            extra = dict(output[field][0], from_image_id='I02', to_image_id='I03')
-            output[field].append(extra)
-        h.validate(output, ['I01', 'I02', 'I03'])
-        output['transition_captions'][1]['from_image_id'] = 'I01'
-        with self.assertRaises(ValueError):
-            h.validate(output, ['I01', 'I02', 'I03'])
 
 
 class ContextTests(unittest.TestCase):
@@ -345,7 +299,7 @@ class AdapterAndStorageTests(unittest.TestCase):
             (root / 'collected').mkdir()
             manifest = root / 'collected/manifest.json'
             manifest.write_text('{}')
-            config, _ = infer.read_config(['--data-root', tmp, '--sequence', 'SECRET-place', '--harness', 'temporal-v2'])
+            config, _ = infer.read_config(['--data-root', tmp, '--sequence', 'SECRET-place', '--harness', 'temporal-v4'])
             for response, expected in [(json.dumps(valid_output()), 'valid'), ('{', 'invalid'),
                                        (RuntimeError('device failed'), 'runtime_error')]:
                 Adapter.response = response
@@ -361,10 +315,10 @@ class AdapterAndStorageTests(unittest.TestCase):
             self.assertEqual(results[0]['sequence'], bundle()['sequences'][0])
             self.assertEqual(results[0]['location'], bundle()['location'])
             self.assertEqual(results[0]['metadata_mode'], 'on')
-            self.assertEqual(results[0]['result_schema_version'], 2)
-            self.assertEqual(results[0]['generated_output_schema_version'], 1)
+            self.assertEqual(results[0]['result_schema_version'], 4)
+            self.assertEqual(results[0]['generated_output_schema_version'], 3)
             self.assertEqual(results[0]['harness'], h.identity())
-            self.assertEqual(results[0]['output']['image_ids'], ['SECRET-1999', 'SECRET-2001'])
+            self.assertEqual(results[0]['output']['transitions'][0]['from_image_id'], 'SECRET-1999')
             self.assertEqual(results[1]['raw_response'], '{')
             self.assertIsNone(results[1]['output'])
             config['metadata'] = 'off'

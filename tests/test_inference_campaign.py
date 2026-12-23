@@ -10,7 +10,7 @@ from unittest.mock import patch
 
 from scripts import app, collect_data as c, infer, infer_campaign as campaign
 from tests.test_collect_data import small_config, OfflineClient
-from tests.test_temporal_inference import temporal_answer
+from tests.test_schema3 import answer as temporal_answer
 
 
 class FakeAdapter:
@@ -32,6 +32,14 @@ class CampaignTests(unittest.TestCase):
         with redirect_stdout(io.StringIO()):
             c.collect(config, self.root, OfflineClient(config))
         self.path = self.root/'collected/manifest.json'
+        # Nonuniform synthetic frames: collection fixtures themselves test solid JPEG handling.
+        from PIL import Image
+        manifest = json.loads(self.path.read_bytes())
+        for i,row in enumerate(manifest['images']):
+            path = self.path.parent/row['path']
+            image=Image.new('RGB',(16,16),(30+i*20,40,50));image.putpixel((0,0),(230,180,90));image.save(path)
+            info=c.inspect_image(path.read_bytes(),manifest['image_limits']);info.pop('extension');row.update(info)
+        c.atomic_json(self.path,manifest)
         self.raw, self.catalog = campaign.snapshot(self.root, self.path)
         self.manifest = json.loads(self.raw)
         self.config = infer.read_config(['--data-root', str(self.root), '--local-files-only', '--temporal-profile', 'on'])[0]
@@ -79,13 +87,13 @@ class CampaignTests(unittest.TestCase):
         rows[-1]['capture']=dict(value=None,precision='unknown')
         self.assertEqual(len(campaign.plan(catalog,self.config,'unknown',campaign.digest(self.raw))['skipped']),1)
 
-    def test_only_valid_v3_condition_reused(self):
+    def test_only_valid_active_condition_reused(self):
         ids=self.summary['jobs'][0]['image_ids']
         key='|'.join(ids+['on','on'])
-        self.catalog['results'][key]=dict(harness='temporal-v3',result='old.json',mode='on',profile='on')
+        self.catalog['schema3_results'][key]=dict(harness='temporal-v4',result='old.json',mode='on',profile='on')
         planned=campaign.plan(self.catalog,self.config,'reuse',campaign.digest(self.raw))
         self.assertEqual(len(planned['reused']),1)
-        self.catalog['results'][key]['harness']='temporal-v2'
+        self.catalog['schema3_results'][key]['harness']='temporal-v3'
         self.assertFalse(campaign.plan(self.catalog,self.config,'old',campaign.digest(self.raw))['reused'])
 
     def test_one_model_valid_invalid_and_no_repeat_on_resume(self):
@@ -130,6 +138,30 @@ class CampaignTests(unittest.TestCase):
             campaign.prepare(job,self.config,self.manifest,campaign.digest(self.raw),self.root)
         with patch.object(app,'read_catalog',return_value={'manifest':{}}):
             with self.assertRaises(ValueError): campaign.snapshot(self.root,self.path)
+
+    def test_historical_campaign_refused_before_writing_or_loading_model(self):
+        historical = dict(self.summary, campaign_version=1,
+                          harness=dict(version='temporal-v3', sha256='historical'))
+        c.atomic_json(self.summary_path,historical)
+        before={p:p.read_bytes() for p in self.root.rglob('*') if p.is_file()}
+        with self.assertRaisesRegex(ValueError,'Historical campaign'):
+            campaign.main(['--campaign','fixture','--data-root',str(self.root)])
+        with self.assertRaisesRegex(ValueError,'Historical campaign'):
+            campaign.execute(historical,self.summary_path,self.manifest,self.root,
+                             adapter_factory=lambda _:self.fail('Model must not load'))
+        self.assertEqual(before,{p:p.read_bytes() for p in before})
+
+    def test_blank_frame_no_generation_and_terminal_resume(self):
+        job=self.summary['jobs'][0]
+        config,request=campaign.prepare(job,self.config,self.manifest,campaign.digest(self.raw),self.root)
+        from PIL import Image
+        request[1][0]['image']=Image.new('RGB',(16,16),'black')
+        adapter=FakeAdapter()
+        _,r=infer.execute_request(config,request,adapter,{},0)
+        self.assertEqual(adapter.calls,0)
+        self.assertEqual(r['status'],'unusable_input')
+        self.assertEqual(r['response_origin'],'application_input_check')
+        self.assertIsNone(r['raw_response']);self.assertIsNone(r['output'])
 
 
 if __name__=='__main__':

@@ -1,5 +1,11 @@
 # Episode 012 — Temporal intelligence plan
 
+> Historical Episode 012 survey and implementation record. Episode 015B supersedes
+> its active schema, harness, classification and supervision decisions with
+> temporal-v4 / Schema 3 / envelope 4. Calendar-v1 is unchanged. See the current
+> [architecture](../ARCHITECTURE.md) and [training amendment](training_contract.md).
+> The record below is retained as history, not current execution instructions.
+
 ## Finalized integration — 2026-12-22
 
 The subsequent implementation specification supersedes the original survey below.

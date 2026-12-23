@@ -11,7 +11,7 @@ from contextlib import redirect_stdout
 from pathlib import Path
 
 from scripts import app, collect_data as c, vlm_harness as h
-from scripts import temporal_profile as tp, vlm_harness_v3 as v3
+from scripts import temporal_profile as tp, result_reader as historical
 from scripts.migrate_collection import migrate
 from tests.test_collect_data import small_config, OfflineClient
 
@@ -38,7 +38,7 @@ class UITests(unittest.TestCase):
             transition_captions=[dict(from_image_id='I01', to_image_id='I02', text='Exact saved ' + mode + ' caption')])
         mapping = dict(zip(output['image_ids'], ids))
         raw = json.dumps(output)
-        parsed = h.parse_response(raw, mapping)
+        parsed = historical.parse_historical(raw, mapping, 1)
         result = dict(status='valid', validation=dict(valid=True), generated_output_schema_version=1,
             metadata_mode=mode, alias_map=mapping, image_ids=ids, observations=self.rows[:2],
             sequence=self.sequence, manifest=dict(path='collected/manifest.json', sha256=c.digest(self.path.read_bytes())),
@@ -61,8 +61,8 @@ class UITests(unittest.TestCase):
             observed_pattern='A visible foliage difference, not proof of recurrence.', transformation_type='seasonal'))
         for field in ('pair_suitability', 'transition_captions'):
             output[field] = [dict(output[field][0], from_image_id=a, to_image_id=b) for a,b in zip(aliases,aliases[1:])]
-        mapping = dict(zip(aliases,ids));raw=json.dumps(output); parsed=v3.parse_response(raw,mapping)
-        result.update(result_schema_version=3, generated_output_schema_version=2, harness=v3.identity(),
+        mapping = dict(zip(aliases,ids));raw=json.dumps(output); parsed=historical.parse_historical(raw,mapping,2)
+        result.update(result_schema_version=3, generated_output_schema_version=2, harness=dict(version='temporal-v3',sha256=historical.HISTORICAL_IDENTITIES['temporal-v3']),
             image_ids=ids, alias_map=mapping, observations=rows, raw_response=raw,
             parsed_output=parsed['parsed_output'], output=parsed['output'], temporal_profile_mode=profile,
             effective_config=dict(metadata='on', harness='temporal-v3', temporal_profile=profile),
@@ -328,6 +328,37 @@ class UITests(unittest.TestCase):
     def test_data_boundary_imports_no_model_stack(self):
         code="from scripts import app; import sys; assert not {'torch','transformers','scripts.infer','scripts.vlm_adapter'} & sys.modules.keys()"
         subprocess.run([sys.executable,'-c',code],check=True,capture_output=True)
+
+    def test_current_transitions_historical_coverage_and_invalid_fallback(self):
+        from tests.test_schema3 import answer
+        old=self.temporal_result()
+        ids=old['image_ids'];mapping=old['alias_map']
+        output=answer();raw=json.dumps(output);parsed=h.parse_response(raw,mapping)
+        current=dict(old,result_schema_version=4,generated_output_schema_version=3,harness=h.identity(),
+                     raw_response=raw,parsed_output=parsed['parsed_output'],output=parsed['output'],
+                     effective_config=dict(metadata='on',harness='temporal-v4',temporal_profile='on'),
+                     response_origin='vlm')
+        path=self.root/'inference/current.json';c.atomic_json(path,current)
+        catalog=app.read_catalog(self.root)
+        report=app.coverage_report(catalog)[0]
+        self.assertEqual(report['historical_coverage']['on:on']['valid'],1)
+        self.assertEqual(report['schema3_coverage']['on:on']['valid'],1)
+        self.assertEqual(report['coverage']['on:on']['valid'],1)
+        payload=app.make_payload(self.root,catalog,self.sequence['id'],profile='on')
+        item=payload['pairs']['0:1']
+        self.assertEqual(item['caption'],output['transitions'][0]['caption'])
+        self.assertEqual(item['generated_schema'],3)
+        self.assertEqual(item['interpretation']['image_ids'],ids)
+        self.assertNotIn('transformation_type',item['interpretation'])
+        self.assertEqual(item['evidence'][0]['image_id'],ids[0])
+        current.update(status='invalid',validation=dict(valid=False),raw_response='{')
+        c.atomic_json(path,current)
+        catalog=app.read_catalog(self.root);report=app.coverage_report(catalog)[0]
+        self.assertEqual(report['coverage']['on:on']['valid'],1)
+        self.assertEqual(report['schema3_coverage']['on:on']['invalid'],1)
+        self.assertEqual(next(iter(catalog['results'].values()))['generated_schema'],1)  # Other condition remains visible.
+        selected=catalog['results']['|'.join(ids+['on','on'])]
+        self.assertEqual(selected['generated_schema'],2)
 
 
 if __name__=='__main__':

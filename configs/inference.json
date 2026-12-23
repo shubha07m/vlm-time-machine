@@ -21,7 +21,7 @@
   "start_index": 0,
   "image_count": 2,
   "output_dir": "inference",
-  "harness": "temporal-v3",
+  "harness": "temporal-v4",
   "temporal_profile": "auto",
   "metadata": "on"
 }

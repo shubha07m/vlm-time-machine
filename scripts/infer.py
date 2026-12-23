@@ -1,6 +1,5 @@
-"""Offline temporal inference CLI; trusted metadata never enters the adapter."""
+"""Offline temporal inference CLI; adapters receive only harness-selected messages."""
 import argparse
-import hashlib
 import importlib.metadata
 import json
 import math
@@ -17,9 +16,9 @@ if __package__ in (None, ''):
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from scripts.collect_data import load_observations, atomic_json
 from scripts import vlm_harness as harness
-from scripts.vlm_harness_v3 import harness_for
 from scripts import temporal_profile
-from scripts.temporal_profile import profile_mode, temporal_metadata, validate_temporal_result
+from scripts.temporal_profile import temporal_metadata
+from scripts.vlm_harness import profile_mode, validate_temporal_result
 from scripts.vlm_adapter import Qwen3VLAdapter
 
 CONFIG = Path(__file__).resolve().parents[1] / 'configs/inference.json'
@@ -45,7 +44,7 @@ def read_config(argv=None):
     parser.add_argument('--inspect-inputs', action='store_true', help='Print allowed message audit without loading a model')
     args = vars(parser.parse_args(argv))
     config = json.loads(Path(args.pop('config')).read_text())
-    config.setdefault('temporal_profile', 'auto')  # Old v2 configs keep their original prompt.
+    config.setdefault('temporal_profile', 'auto')
     expected = set(json.loads(CONFIG.read_text()))
     if set(config) != expected:
         raise ValueError('Configuration keys must match configs/inference.json')
@@ -62,7 +61,8 @@ def read_config(argv=None):
             raise ValueError(f'{key} must be boolean')
     if config['adapter'] != 'qwen3_vl':
         raise ValueError('Unsupported adapter')
-    harness_for(config['harness'])
+    if config['harness'] != harness.VERSION:
+        raise ValueError('Only temporal-v4 is supported for active inference')
     if config['metadata'] not in ('on', 'off'):
         raise ValueError('metadata must be on or off')
     profile_mode(config)
@@ -102,7 +102,7 @@ def paths(config):
 def prepare_request(bundle, config):
     """Select a contiguous chronological window; keep alias mapping application-owned."""
     start, count = config['start_index'], config['image_count']
-    task = harness_for(config.get('harness', harness.VERSION))
+    task = harness
     observations = bundle['observations'][start:start + count]
     if len(observations) != count:
         raise ValueError('Requested image window exceeds sequence length')
@@ -133,6 +133,15 @@ def save_result(output_dir, result):
     return path
 
 
+def frame_quality(image):
+    """Flag only uniform RGB pixels as confirmed blank; darkness alone is not a defect."""
+    extrema = image.convert('RGB').getextrema()
+    spread = max(high-low for low, high in extrema)
+    return dict(status='confirmed_blank' if spread == 0 else
+                'suspected_low_information' if spread <= 2 else 'usable',
+                channel_extrema=[list(pair) for pair in extrema], method='rgb-range-v1')
+
+
 def runtime_info(adapter):
     """Record the actual shared model runtime and dependency versions."""
     versions = {p: importlib.metadata.version(p) for p in
@@ -149,9 +158,9 @@ def execute_request(config, request, adapter, runtime, load_seconds, *, output_p
     root, manifest, output_dir = paths(config)
     if output_path is not None and Path(output_path).exists():
         raise FileExistsError(output_path)
-    task = harness_for(config['harness'])
+    task = harness
     bundle, observations, mapping, messages = request
-    result = dict(result_schema_version=2 if task is harness else 3, generated_output_schema_version=task.OUTPUT_SCHEMA_VERSION,
+    result = dict(result_schema_version=4, generated_output_schema_version=task.OUTPUT_SCHEMA_VERSION,
         metadata_mode=config['metadata'], created_at=datetime.now(timezone.utc).isoformat(),
         sequence=bundle['sequences'][0], image_ids=list(mapping.values()), alias_map=mapping,
         model={'id': config['model_id'], 'requested_revision': config['revision'], 'resolved_revision': adapter.revision},
@@ -161,11 +170,19 @@ def execute_request(config, request, adapter, runtime, load_seconds, *, output_p
         location=bundle['location'], observations=[o['metadata'] for o in observations],
         model_visible_messages=harness.message_record(messages), model_load_seconds=load_seconds,
         raw_response=None, parsed_output=None, output=None, inference_seconds=None)
-    if task is not harness:
-        result.update(temporal_profile_mode=profile_mode(config), **temporal_metadata(bundle, observations))
+    result.update(temporal_profile_mode=profile_mode(config), **temporal_metadata(bundle, observations),
+                  response_origin='vlm', frame_quality=[dict(image_id=o['metadata']['id'], **frame_quality(o['image'])) for o in observations])
     print('Generating ' + bundle['sequences'][0]['id'] + '...', flush=True)
     started = time.perf_counter()
     try:
+        if any(q['status'] == 'confirmed_blank' for q in result['frame_quality']):
+            result.update(status='unusable_input', response_origin='application_input_check',
+                          validation=dict(valid=False, errors=['Confirmed uniform blank frame; no VLM call or physical-change claim.']),
+                          inference_seconds=0.0)
+            if output_path is None:
+                return save_result(output_dir, result), result
+            atomic_json(Path(output_path), result)
+            return Path(output_path), result
         raw, stats = adapter.generate(messages)
         result.update(raw_response=raw, **stats)
         validation = task.parse_response(raw, mapping)
@@ -187,7 +204,6 @@ def execute_request(config, request, adapter, runtime, load_seconds, *, output_p
 def run(config, inspect=False, adapter_factory=Qwen3VLAdapter):
     """Load through collection API, run once per sequence, and save valid/failed attempts."""
     root, manifest, output_dir = paths(config)
-    task = harness_for(config['harness'])
     available = json.loads(manifest.read_text())['sequences'] if inspect == 'list' or config['sequences'] == ['all'] else []
     if inspect == 'list':
         print(json.dumps([dict(id=s['id'], location_id=s['location_id'], images=len(s['image_ids']),
