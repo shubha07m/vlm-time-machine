@@ -1,6 +1,6 @@
 # Less repetition, cheaper inference
 
-**A pre-training engineering result:** changing the prompt and output contract reduced
+**Inference optimization before model fine-tuning:** changing the prompt and output contract reduced
 measured generation cost and improved structural compliance for a frozen 4B VLM.
 No student adapter is involved in this comparison. These results remain independent
 of subsequent SFT success or failure.
@@ -122,7 +122,12 @@ from 58 to 11 failures on an identical denominator (23.38 percentage points).
 | Valid → invalid | 9 |
 | Invalid → invalid | 2 |
 
-![Per-pair generation latency and token counts, including invalid responses](assets/inference-paired.svg)
+![Histograms of paired latency and token differences, with all four validity outcomes](assets/inference-paired.svg)
+
+Both histograms include all 201 pairs, including invalid responses. Differences are
+Schema 3 minus Schema 2: negative values mean lower generation cost. Solid lines mark
+zero change; dashed lines mark the paired medians (−19.011307 seconds and −269 tokens).
+The compact matrix retains all four structural-validity outcomes, including regressions.
 
 ### Sensitivity: original new attempts in both campaigns
 

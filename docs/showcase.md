@@ -8,12 +8,34 @@ The main comparison is **March 15 → June 15, 2024 (92 calendar days)**. Septem
 and December 15 appear only as real timeline thumbnails. No inference was run for
 these assets; no photograph, caption, date or application control was invented.
 
-The animation shows the existing before/after slider and real chronological playback
-with its existing crossfade. Captures were cropped to the player, downsampled and
-palette-compressed with Pillow. Frame timing is edited for a short demonstration;
-crossfade is a display effect, not reconstructed motion between observations.
-The static fallback is a cropped actual comparison frame. Original application
-styling and the visible AI caveat are preserved.
+## Revised Episode 018 capture
+
+The **17.00-second** animation was recaptured from the unchanged local application
+in Chrome at a **1080×1400** viewport. The actual player was 1024 pixels wide.
+A fixed crop begins at the photograph stage and ends after the timeline thumbnails,
+removing the long location heading and surrounding controls. This keeps the two dates,
+slider, saved caption, AI caveats, interpretation, Play/Pause control and timeline in view.
+The README identifies the location above/below the asset; no UI styling was changed.
+
+The GIF is **1024×1014**, retained at native capture resolution rather than the previous
+880-pixel downsample. It uses 40 actual browser captures and a shared 256-color palette;
+identical frames are coalesced to **33 encoded frames**. The static fallback is a fresh
+**1024×584** crop of the same real comparison, including both dates and the AI-caption caveat.
+
+| Segment | Encoded time | Actual UI interaction |
+| --- | ---: | --- |
+| Read the March/June comparison | 2.40 s | Slider at 50%; saved caption visible |
+| Compare the seasonal views | 7.20 s | 20 smaller slider steps, endpoint and center holds |
+| Chronological playback | 4.40 s | Original March photo, then actual crossfade to June |
+| Read the June frame and caption | 3.00 s | Playback paused on the real June photograph |
+
+The existing playback controls were set to **2.0 seconds per photograph** and a
+**2.4-second crossfade**, increased from the earlier 1.0/1.6-second capture settings.
+Frame durations were edited to this 17-second presentation; playback captures are
+retimed to the configured 4.4-second transition segment. Crossfade remains a display
+effect, not reconstructed motion between observations. No intermediate photograph,
+explanation or application control was generated. Image sources, saved AI text,
+attribution and the visible AI-content caveats are unchanged.
 
 ## Why this pair
 

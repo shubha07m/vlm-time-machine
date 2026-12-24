@@ -170,31 +170,93 @@ def analyze(root, old_path, new_path):
 
 
 def plots(report, output):
+    """Visualize the unchanged matched population, including every invalid response."""
     import matplotlib
     matplotlib.use('Agg')
     import matplotlib.pyplot as plt
-    plt.rcParams.update({'font.family':'DejaVu Sans','font.size':11,'axes.spines.top':False,'axes.spines.right':False,
-                         'svg.fonttype':'path','svg.hashsalt':'vlm-time-machine-schema-comparison','savefig.facecolor':'white'})
+    from matplotlib.ticker import MaxNLocator
+    from matplotlib.patches import Rectangle
+    import numpy as np
+
+    plt.rcParams.update({'font.family':'DejaVu Sans','font.size':11,
+                         'axes.spines.top':False,'axes.spines.right':False,
+                         'svg.fonttype':'path','svg.hashsalt':'vlm-time-machine-schema-comparison',
+                         'savefig.facecolor':'white','text.color':'#183b34','axes.labelcolor':'#334b45'})
     output = Path(output); output.mkdir(parents=True, exist_ok=True)
-    summary = report['matched']; colors = ['#9b7561','#207664']
-    fig, axes = plt.subplots(1,3,figsize=(12,3.7),layout='constrained')
-    for ax, title, values, unit in zip(axes, ['Mean generation latency','Mean generated tokens','Structural validity'],
-        [[summary[s]['seconds']['mean'] for s in ('old','new')], [summary[s]['output_tokens']['mean'] for s in ('old','new')],
-         [100*summary[s]['structural_valid']/summary['n'] for s in ('old','new')]], ['seconds','tokens','percent']):
-        ax.bar(['Schema 2','Schema 3'],values,color=colors,width=.55)
-        ax.set(title=title,ylabel=unit,ylim=(0,105 if unit=='percent' else max(values)*1.23))
-        for i,v in enumerate(values): ax.text(i,v+max(values)*.035,f'{v:.2f}',ha='center',weight='bold')
-        ax.grid(axis='y',alpha=.15); ax.set_axisbelow(True)
-    fig.suptitle(f"Same {summary['n']} image pairs · recorded provenance matched · invalid outputs included",fontsize=13)
-    fig.savefig(output/'inference-comparison.svg',metadata={'Date':None}); plt.close(fig)
-    fig, axes = plt.subplots(1,2,figsize=(9,4),layout='constrained')
-    for ax,key,title in zip(axes,['seconds','output_tokens'],['Generation latency (seconds)','Generated tokens']):
-        a=[r['old'][key] for r in report['pairs']]; b=[r['new'][key] for r in report['pairs']]
-        limit=max(a+b)*1.05;ax.scatter(a,b,s=18,alpha=.55,color=colors[1],edgecolors='none')
-        ax.plot([0,limit],[0,limit],color='#999999',linestyle='--',linewidth=1,label='Equal cost')
-        ax.set(xlim=(0,limit),ylim=(0,limit),xlabel='Schema 2',ylabel='Schema 3',title=title);ax.legend(frameon=False)
-    fig.suptitle('Each point is the same ordered pair of photographs',fontsize=13)
+    summary = report['matched']; old, new = '#9b7561', '#207664'
+    fig, axes = plt.subplots(1,3,figsize=(12,4.1))
+    fig.subplots_adjust(left=.085,right=.975,top=.57,bottom=.21,wspace=.62)
+    fig.text(.025,.94,'Inference optimization before model fine-tuning',fontsize=17,weight='bold')
+    fig.text(.025,.875,f"Same {summary['n']} matched pairs · recorded provenance matched · invalid outputs included",fontsize=11,color='#586b65')
+    metrics = [
+        ('Mean generation latency','seconds', [summary[s]['seconds']['mean'] for s in ('old','new')],
+         summary['paired_new_minus_old']['seconds']['relative_reduction'], 'lower latency',lambda v:f'{v:.2f} s'),
+        ('Mean generated tokens','tokens', [summary[s]['output_tokens']['mean'] for s in ('old','new')],
+         summary['paired_new_minus_old']['output_tokens']['relative_reduction'], 'fewer tokens',lambda v:f'{v:.2f}'),
+        ('Structural failures',f"invalid responses / {summary['n']}", [summary[s]['failures'] for s in ('old','new')],
+         summary['failure_rate_reduction'], 'fewer failures',lambda v:str(v)),
+    ]
+    for ax,(title,unit,values,reduction,label,format_value) in zip(axes,metrics):
+        ax.text(0,1.47,title,transform=ax.transAxes,fontsize=12,weight='bold')
+        headline=f'{100*reduction:.1f}%' if reduction is not None else 'N/A'
+        ax.text(0,1.15,headline,transform=ax.transAxes,fontsize=26,weight='bold',color=new)
+        ax.text(0,.99,label,transform=ax.transAxes,fontsize=10,color='#586b65')
+        ax.barh([1,0],values,color=[old,new],height=.43)
+        maximum=max(values) or 1
+        ax.set(yticks=[1,0],yticklabels=['Schema 2','Schema 3'],ylim=(-.6,1.65),
+               xlim=(0,maximum*1.35),xlabel=unit)
+        for y,v in zip([1,0],values):
+            ax.text(v+maximum*.035,y,format_value(v),va='center',fontsize=11,weight='bold')
+        ax.spines['left'].set_visible(False);ax.spines['bottom'].set_color('#cbd4d0')
+        ax.tick_params(axis='y',length=0,pad=8);ax.tick_params(axis='x',colors='#586b65',labelsize=9)
+        ax.xaxis.set_major_locator(MaxNLocator(3));ax.grid(axis='x',alpha=.15);ax.set_axisbelow(True)
+    fig.text(.025,.04,f"Schema-valid: {summary['old']['structural_valid']}/{summary['n']} → {summary['new']['structural_valid']}/{summary['n']}   ·   Structural compliance does not establish semantic quality.",fontsize=10,color='#586b65')
+    fig.savefig(output/'inference-comparison.svg',metadata={'Date':None});plt.close(fig)
+
+    fig, axes = plt.subplots(1,3,figsize=(12,4.6),gridspec_kw={'width_ratios':[1,1,.8]})
+    fig.subplots_adjust(left=.055,right=.98,top=.68,bottom=.22,wspace=.5)
+    fig.text(.025,.94,'What changed for each photograph pair?',fontsize=17,weight='bold')
+    fig.text(.025,.865,f"All {len(report['pairs'])} matched pairs · differences are Schema 3 minus Schema 2",fontsize=11,color='#586b65')
+    for ax,key,title,unit in zip(axes[:2],['seconds','output_tokens'],['Generation latency','Generated tokens'],['seconds','tokens']):
+        differences=np.array([r['new'][key]-r['old'][key] for r in report['pairs']])
+        low,high=min(float(differences.min()),0),max(float(differences.max()),0)
+        pad=max((high-low)*.06,1)
+        # Zero is a bin edge, so lower/higher cost colors never mix across zero.
+        edges=np.unique(np.append(np.linspace(low-pad,high+pad,19),0))
+        counts,_,patches=ax.hist(differences,bins=edges,edgecolor='white',linewidth=.7)
+        if int(counts.sum()) != summary['n']:
+            raise ValueError('Histogram must retain the complete matched population')
+        for patch,left in zip(patches,edges[:-1]):patch.set_facecolor(new if left<0 else old)
+        median=statistics.median(differences)
+        ax.axvline(0,color='#394a44',linewidth=1.2,zorder=4)
+        ax.axvline(median,color=new,linestyle='--',linewidth=1.5,zorder=4)
+        label=f'{median:+.2f} s' if key=='seconds' else f'{median:+.0f} tokens'
+        ax.set_title(title,loc='left',fontsize=12,weight='bold',pad=37)
+        ax.text(0,1.07,'Median '+label,transform=ax.transAxes,color=new,fontsize=12,weight='bold')
+        ax.set(xlabel='Difference ('+unit+')',ylabel='Pairs',xlim=(edges[0],edges[-1]))
+        ax.yaxis.set_major_locator(MaxNLocator(integer=True,nbins=4))
+        ax.grid(axis='y',alpha=.15);ax.set_axisbelow(True)
+        ax.spines['left'].set_color('#cbd4d0');ax.spines['bottom'].set_color('#cbd4d0')
+        ax.tick_params(labelsize=10)
+    ax=axes[2];transitions=summary['transitions']
+    ax.set_title('Structural validity',loc='left',fontsize=12,weight='bold',pad=37)
+    ax.text(.5,1.07,'Schema 3 →',ha='center',transform=ax.transAxes,fontsize=11)
+    for row,source in enumerate(('valid','invalid')):
+        for col,target in enumerate(('valid','invalid')):
+            value=transitions.get(source+'_to_'+target,0)
+            ax.add_patch(Rectangle((col-.5,row-.5),1,1,facecolor='#e3f0eb' if target=='valid' else '#f3e5dd',edgecolor='white',linewidth=3))
+            ax.text(col,row,str(value),ha='center',va='center',fontsize=23,weight='bold',color=new if target=='valid' else '#825740')
+    ax.set(xlim=(-.5,1.5),ylim=(1.5,-.5),xticks=[0,1],xticklabels=['Valid','Invalid'],
+           yticks=[0,1],yticklabels=['Valid','Invalid'],ylabel='Schema 2')
+    ax.tick_params(length=0,pad=7);ax.set_aspect('equal')
+    for spine in ax.spines.values():spine.set_visible(False)
+    fig.text(.025,.06,'Negative = lower generation cost   ·   Solid line = zero change   ·   Dashed line = paired median',fontsize=10,color='#586b65')
+    fig.text(.025,.015,'Matrix cells count all four validity outcomes; regressions are retained.',fontsize=10,color='#586b65')
     fig.savefig(output/'inference-paired.svg',metadata={'Date':None});plt.close(fig)
+    # Matplotlib leaves trailing spaces in path data; keep generated diffs clean.
+    for name in ('inference-comparison.svg','inference-paired.svg'):
+        path=output/name
+        path.write_text('\n'.join(line.rstrip() for line in path.read_text().splitlines())+'\n')
 
 
 def main():

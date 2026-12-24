@@ -3041,3 +3041,41 @@ Open http://127.0.0.1:7860,select Harvard Forest,then Compare or Play. Advanced 
 select the2024 four-photo group used for the hero. Amherst includes invalid-current
 pairs; Grinnell includes unresolved chronology; Context only on the2024 Harvard group
 shows missing current analysis without historical fallback. All photographs remain.
+
+
+## Episode 018 — Final visual polish
+
+Presentation-only refinement on dev; no new inference, training, collection, model
+or dependency changes. All 201 benchmark pairs and scientific conclusions are unchanged.
+
+- Recaptured the actual Harvard 2024 application as a **17.00-second** GIF: slower
+  20-step slider motion, 2.0-second photograph holds, 2.4-second crossfade and a final
+  3-second June/caption hold. Forty real captures coalesce to 33 encoded frames.
+  The fixed stage-to-thumbnails crop removes the long heading while retaining dates,
+  caption, AI caveats, comparison controls and timeline. Native resolution replaces
+  the prior downsample. Source photographs, saved explanations and credits are unchanged.
+- Reworked inference-comparison.svg into horizontal comparisons with consistent colors
+  and prominent 52.5% latency, 50.5% token and 81.0% failure reductions. Replaced scatter
+  plots with actual paired-difference histograms, solid zero references and dashed
+  median markers (−19.011307 s and −269 tokens). A compact validity matrix retains
+  134 valid→valid, 9 valid→invalid, 56 invalid→valid and 2 invalid→invalid outcomes.
+- Changed current terminology to **inference optimization before model fine-tuning**.
+  README remains 108 lines; showcase.md records the revised capture/crop/timing details.
+
+| Revised asset | Dimensions | Bytes |
+| --- | --- | ---: |
+| time-machine.gif | 1024×1014; 17.00 s | 2063724 |
+| time-machine.png | 1024×584 | 444269 |
+| inference-comparison.svg | vector viewBox 864×295.2 | 77811 |
+| inference-paired.svg | vector viewBox 864×331.2 | 92450 |
+
+Verification: 30 focused benchmark/UI tests and the full 150-test regression suite pass
+(existing nonblocking asyncio warnings remain). Both histograms contain all 201 values;
+zero lines, medians and matrix counts were independently checked during rendering.
+Non-plot benchmark code is AST-identical to HEAD; the recomputed report is byte-identical
+to the saved report. Both SVGs reproduce byte-for-byte through the existing script.
+All 766 files under data/ retain their starting checksums; none was added or removed.
+Chrome preview verified the 17-second animation, readable caption holds, both figures,
+README/Mermaid and mobile layout. Relative links/assets resolve; git diff --check passes.
+Temporary browser/capture/preview files and servers are removed at handoff. Changes
+remain uncommitted for user review; no push or merge.

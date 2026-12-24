@@ -8,7 +8,7 @@
 
 ![Actual Harvard Forest application: chronological playback, dated photographs and before/after comparison](docs/assets/time-machine.gif)
 
-*Harvard Forest, March–June 2024. Real photographs, saved model output and actual browser interaction.*
+*Harvard Forest, March–June 2024 · 17-second actual-browser demonstration with saved AI explanations.*
 [Static view](docs/assets/time-machine.png) · [Image credits and capture details](docs/showcase.md)
 
 ## Explore a place through time
