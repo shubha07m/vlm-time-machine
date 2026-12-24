@@ -21,6 +21,35 @@ def reviewed(record):
         require(isinstance(record.get(key), str) and record[key].strip(), f'Missing review {key}')
 
 
+
+def rights_context(row):
+    """Bind scoped authorization to the original image, license and attribution."""
+    return {k: copy.deepcopy(row.get(k)) for k in
+            ('id', 'sha256', 'source', 'source_page', 'license', 'license_url',
+             'license_evidence_url', 'creator', 'credit')}
+
+
+def scoped_rights(review, rows, split):
+    """Accept explicit per-review authorization without changing the collection registry."""
+    authorization = review.get('data_use_authorization')
+    if authorization is None:
+        return None
+    reviewed(authorization)
+    require(authorization['reviewer'] == review['reviewer'] and
+            authorization['reviewed_at'] == review['reviewed_at'], 'Authorization reviewer/time mismatch')
+    require(isinstance(authorization.get('intended_use'), str) and authorization['intended_use'].strip(),
+            'Intended data use is required')
+    require(authorization.get('split') == split, 'Authorization partition mismatch')
+    require(review.get('target_sha256') == digest(review['accepted_response'].encode()),
+            'Approved target checksum mismatch')
+    require(authorization.get('images') == [rights_context(r) for r in rows],
+            'Authorized image or license provenance changed')
+    require(all(r.get('training_status') != 'rejected' for r in rows), 'Registry rights rejection blocks authorization')
+    return dict(status='approved', reviewer=review['reviewer'], reviewed_at=review['reviewed_at'],
+                evidence='Explicit reviewer authorization for: ' + authorization['intended_use'],
+                scope='this reviewed example and partition', authorization=copy.deepcopy(authorization))
+
+
 def partition_location(rows, split_plan, expected_split, manifest):
     """Bind declared splits to registry physical identity and prevent cross-split reuse."""
     require(expected_split in ('train', 'validation', 'test'), 'Invalid requested partition')
@@ -88,12 +117,13 @@ def convert(result_path, review_path, split_path, data_root, *, split='train'):
     sequence = next((s for s in manifest['sequences'] if s['id'] == result['sequence']['id']), None)
     require(sequence is not None and sequence['image_ids'] == result['sequence']['image_ids'], 'Unresolved/changed sequence')
     require(any(sequence['image_ids'][i:i + len(ids)] == ids for i in range(len(sequence['image_ids']))), 'Images are not a contiguous sequence window')
+    scoped = scoped_rights(review, [index[i] for i in ids], split)
     loaded, images, current = [], [], []
     for alias, row in zip(mapping, observations):
         require(row['id'] in index, 'Unresolved image reference')
         stored = index[row['id']]
-        require(stored.get('training_status') == 'approved', 'Image is not approved for training')
-        rights = stored.get('training_review', {})
+        require(scoped is not None or stored.get('training_status') == 'approved', 'Image is not approved for training')
+        rights = scoped if scoped is not None else stored.get('training_review', {})
         reviewed(rights)
         require(isinstance(rights.get('evidence'), str) and rights['evidence'].strip(), 'Missing training-rights evidence')
         filename, _ = validate_local(stored, manifest_path.parent, root, manifest['image_limits'])

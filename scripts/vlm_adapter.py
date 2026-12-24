@@ -5,6 +5,15 @@ IDENTIFIER = 'qwen3_vl'
 VERSION = '1'
 
 
+def validate_adapter_identity(saved, config, revision):
+    """Reject an adapter trained with different weights, prompts or image bounds."""
+    from scripts.vlm_harness import identity
+    expected = dict(model_id=config['model_id'], revision=revision, harness=identity(),
+                    min_pixels=config['min_pixels'], max_pixels=config['max_pixels'])
+    if saved != expected:
+        raise ValueError('Adapter base revision, harness or processor bounds mismatch')
+
+
 def select_runtime(torch, device, dtype):
     """Choose one available backend; explicit unavailable choices fail visibly."""
     if device == 'auto':
@@ -60,12 +69,35 @@ class Qwen3VLAdapter:
             raise ValueError('Use a Hugging Face model ID/revision with a resolvable commit hash')
         # Freeze processor and weights to the same resolved commit, even for branch revisions.
         kwargs['revision'] = self.revision
+        processor_source = config['model_id']
+        if config['local_files_only']:
+            # Transformers 4.57's AutoProcessor discovery can probe main despite
+            # local_files_only. A resolved snapshot directory makes every nested
+            # processor read local and pins tokenizer/template discovery as well.
+            from huggingface_hub import snapshot_download
+            processor_source = snapshot_download(config['model_id'], revision=self.revision,
+                cache_dir=config['cache_dir'], local_files_only=True)
         self.processor = AutoProcessor.from_pretrained(
-            config['model_id'], min_pixels=config['min_pixels'], max_pixels=config['max_pixels'],
+            processor_source, min_pixels=config['min_pixels'], max_pixels=config['max_pixels'],
             use_fast=False, **kwargs)
         self.model = Qwen3VLForConditionalGeneration.from_pretrained(
             config['model_id'], dtype=getattr(torch, self.dtype),
             attn_implementation=config['attention'], **kwargs).to(self.device).eval()
+        self.adapter_identity = None
+        if config.get('adapter_path'):
+            import json
+            from pathlib import Path
+            from peft import PeftConfig, PeftModel
+            directory = Path(config['adapter_path']).expanduser().resolve()
+            saved = json.loads((directory/'training_identity.json').read_text())
+            validate_adapter_identity(saved, config, self.revision)
+            peft_config = PeftConfig.from_pretrained(directory)
+            if peft_config.base_model_name_or_path != config['model_id']:
+                raise ValueError('Adapter base model mismatch')
+            self.model = PeftModel.from_pretrained(self.model, directory, is_trainable=False).eval()
+            import hashlib
+            self.adapter_identity = dict(path=str(directory), **saved,
+                weights_sha256=hashlib.sha256((directory/'adapter_model.safetensors').read_bytes()).hexdigest())
         self.synchronize()
 
     def synchronize(self):

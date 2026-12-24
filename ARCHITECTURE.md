@@ -3,7 +3,8 @@
 VLM Time Machine is a local temporal visual reasoning pipeline. Collection stores real
 observations; inference adds saved explanations; ordinary visualization reads both.
 The application computes time from trusted metadata. The VLM interprets visible
-adjacent transitions in that context. No training has run yet.
+adjacent transitions in that context. The official five-update local multimodal LoRA
+T0 experiment is complete, including frozen-weight checks and fresh-process reload.
 
 ```mermaid
 flowchart TD
@@ -20,10 +21,11 @@ flowchart TD
   J --> U
   OLD[Historical immutable Schema 1/2 results] --> HR[Read-only historical reader]
   HR --> U
-  J --> REVIEW[Human target and image-rights review]
+  J --> REVIEW[Local human review and scoped data-use authorization]
   REVIEW --> S[Implemented: exact-prompt SFT converter]
-  S -. planned .-> T[Local toy LoRA, then student training]
-  T -. planned .-> Q[Reusable evaluation and later professional benchmarks]
+  S --> DATASET[Atomically published train / validation / test JSONL]
+  DATASET --> T[Explicit PyTorch and PEFT multimodal LoRA]
+  T --> Q[Fresh adapter reload and reusable basic evaluation]
   Q -. planned .-> D[RunPod CUDA and production deployment; Actions/vLLM later]
 ```
 
@@ -34,6 +36,7 @@ configs/
   collection.json               # Unified diversified discovery and limits
   collection_pilot.json         # Reproducible fixed pilot
   inference.json                # Only active temporal-v4 inference configuration
+  sft_debug.json                # Frozen five-update T0 student configuration
 scripts/
   collect_data.py                # Discovery, downloads, registry and RGB loading
   migrate_collection.py          # Explicit historical migration utility; not ordinary execution
@@ -44,9 +47,12 @@ scripts/
   infer_campaign.py             # Versioned, bounded, resumable adjacent-pair attempts
   result_reader.py              # Read-only historical validation and common display projection
   convert_sft.py                # Approved exact-prompt train/validation/test exports
+  review_sft.py                 # Local review UI, candidate preparation and atomic export snapshots
   app.py                       # Physical-location inventory, coverage and Gradio shell
   ui_viewer.html               # Playback, crossfade, slider and saved-analysis details
-  # No trainer or benchmark runner yet.
+  sft_dataset.py                # Approved export replay, snapshot and assistant-only masks
+  train_sft.py                  # Explicit CE/backward/AdamW, integrity and fresh reload
+  evaluate.py                   # Raw predictions, deterministic metrics and unscored human fields
 tests/                          # Offline collection, schema, routing, campaign, UI and SFT tests
 docs/training_contract.md       # Amendment; frozen V3.1 PDF is not rewritten
 environment-local.yml           # Standard unified local dependency pins
@@ -220,7 +226,36 @@ Historical schema identity remains visible. The accepted style, thumbnails, time
 play/pause, suitable crossfades, optional slider and refresh remain. UI imports no model
 stack and writes no data. Frame spacing is ordinal, not elapsed-time animation.
 
-## SFT preparation and planned training
+## SFT preparation and training
+
+`review_sft.ReviewStore.import_result/import_jsonl` prepare only pending Schema 3
+pairs. `build_app` displays original photographs and exact proposed text with partition,
+location and status filters. `decide` implements approve/reject/skip/edit, checks the
+shown revision against current state and invalidates approval after edits. Bulk approval
+requires explicit per-reviewer marking of the unchanged target, then selected approval.
+The multiline editor preserves whitespace; Gradio Code is used for read-only details
+because its postprocessing strips target whitespace.
+
+Approve records reviewer/time, source-result hash, exact target hash, intended use,
+partition and original image/license/attribution snapshots. `convert_sft.scoped_rights`
+checks that explicit authorization; existing registry approvals remain supported.
+Scoped authorization never mutates collection metadata, overrides a registry rights
+rejection, or grants permission automatically. The original teacher response is immutable.
+
+`ReviewStore.publish` calls the existing converter for every approved example, writes
+state/reviews/split plan and three JSONL files into one complete snapshot, then atomically
+switches `data/training/review/current`. A filesystem lock serializes writers; only
+current and previous snapshots are retained. Failed approval leaves the prior snapshot
+intact. Startup/Refresh revalidates approved inputs; changed targets/images/provenance
+become pending with a blocker and are excluded from the next exports. This is a local
+trusted-filesystem workflow, not cryptographic reviewer authentication. Downstream
+consumers must still verify image checksums when loading exported datasets.
+
+`archive_historical` moves the six old T0 packet files byte-for-byte into
+`t0_review/historical_schema2/`; a locator preserves the previously shared review URL.
+Only Schema 3 candidates enter the active interface. The old schema has no active review
+implementation. The static `t0_review/schema3/` packet remains an immutable-target
+reference/import seed except for its updated archive link.
 
 `convert_sft.convert(..., split='train')` requires attributable explicit response and
 image-rights approvals, exact temporal-v4 identity, original input/provenance replay,
@@ -237,16 +272,48 @@ image checksums/reviews, split and source/model/harness/profile/review provenanc
 `write_example` atomically creates one record without overwriting another export.
 Historical schema2 inputs cannot be paired with Schema3 targets and called prompt parity.
 
-The student will learn the entire Schema3 JSON through assistant-only next-token loss,
-including its temporal_interpretation string. Tokenization/tensor construction remains
-student-processor-specific. Local LoRA mechanics, fresh-process reload and reusable basic
-evaluation are next; professional benchmarks, teacher scaling, CUDA, deployment, Actions
-and vLLM are planned. See [training_contract.md](docs/training_contract.md).
+`sft_dataset.load_partitions` replays existing converter validation, checks physical
+location/image isolation and freezes exact approved JSONL bytes. `prepare_example`
+uses the existing student processor, checks exact inference-prefix token/vision parity
+and supervises the complete approved Schema3 response plus terminator. System/user,
+images, template header and padding are masked. Images stay referenced and checksum-
+verified; approved targets are never rewritten.
+
+`train_sft` loads the original cached student through the shared adapter, measures
+initial train/validation loss and base test generation, then targets only the 196
+language projections with PEFT LoRA. Explicit shifted cross-entropy, backward, finite
+gradient checks, clipping and AdamW update 8,716,288 parameters. Original vision,
+mergers and language weights remain frozen and byte-hashed before/after. Accumulation
+normalizes by actual supervised-token counts, including incomplete epoch groups.
+
+The default config fixes five updates and final-checkpoint selection. Adapter-only
+save is followed by a fresh interpreter loading the base plus adapter, verifying saved
+tensor checksums and measuring final losses/test generation. Validation is eval/no-grad;
+test generation gets no reference answer. `vlm_adapter` and `infer --adapter-path`
+check base revision, harness identity and image-bound compatibility and record adapter
+provenance. No backend/precision fallback occurs silently.
+
+`evaluate` preserves invalid raw predictions and reports strict syntax, Schema3,
+references/evidence, suitability/change agreement, multi-label change metrics, tokens
+and latency. Human semantic fields remain null. Each unique ignored run contains
+config, dataset/model provenance, audits, per-update metrics, adapter, predictions,
+initial/final losses, evaluation, report and plot. No full model is copied.
+See [training.md](docs/training.md) and [training_contract.md](docs/training_contract.md).
+Larger benchmarks, teacher scaling, CUDA, deployment, Actions and vLLM remain future work.
 
 ## Verified milestone boundary
 
-The user personally tested and accepted the current UI and frozen Schema 3 contract.
-Closure verification passes all 113 tests and preserves all 488 protected artifacts.
-The next milestone is actual local T0 multimodal LoRA training with one training,
-one validation and one test example, after separate target/rights approval. No training
-or additional inference was performed during closure.
+The user personally tested and accepted the visualization UI and frozen Schema 3 contract.
+Episode016 regression passes all 144 tests. Official run
+`20261224T003420.732021Z-3fc0a96d` completed five MPS FP32 updates on the approved
+1/1/1 split. Real assistant-only masks, finite gradients, changed LoRA factors, all
+625 frozen parameter checksums, adapter save/fresh reload, validation and both test
+generation paths pass. Train/validation CE fell from 1.213842/1.534819 to
+0.792093/1.208952. The adapted answer passes Schema 3 but predicts vegetation instead
+of the reviewed weather/lighting change. This demonstrates mechanics and improved
+structural compliance on one example, with no generalization evidence.
+
+The next milestone is 100 approved training, 20 validation and 30 test examples with
+physical-location-disjoint partitions, followed by larger local SFT. Preparation and
+that larger experiment remain future work; the T0 artifacts and approved data are
+preserved. Closure inspects saved evidence without rerunning training or inference.

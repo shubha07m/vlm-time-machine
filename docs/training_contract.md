@@ -37,7 +37,9 @@ image bounds65,536–262,144, RGB handling and resize policy. Never supervise ca
 The actual canonical IDs/hashes/prompts are in the pending persistent review packet
 `data/training/t0_review/schema3/`. Reserve each whole physical location to its partition;
 no related observation/alias/duplicate may cross splits. All targets and rights remain
-pending until explicitly reviewed. These three provider-related examples test mechanics,
+pending until explicitly reviewed. The standalone review app records combined target
+and scoped image-use authorization on an explicit approval action, then calls the existing
+converter; it does not change original collection rights or automatically start training. These three provider-related examples test mechanics,
 not domain generalization; M1/M2's larger requirements remain future work.
 
 Retain Qwen3-VL-2B-Instruct, pinned student revision89644892e4d85e24eaac8bacfd4f463576704203,

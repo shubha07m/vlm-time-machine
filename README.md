@@ -12,7 +12,8 @@ and captions without loading a model.
 | Historical transformation | Compare distant observations while acknowledging viewpoint and date limitations. |
 
 These are intended applications, not demonstrated domain-general capability. Valid
-JSON can still contain incorrect observations. No student fine-tuning has run yet.
+JSON can still contain incorrect observations. The official five-update local
+multimodal LoRA T0 experiment is complete and mechanically verified.
 
 ## Setup
 
@@ -22,10 +23,10 @@ conda activate vlm-time-machine
 ```
 
 One local environment supports collection, inference, UI, approved SFT conversion
-and upcoming training/reporting. Pins include Python 3.12.12, PyTorch 2.9.1,
+and local training/evaluation. Pins include Python 3.12.12, PyTorch 2.9.1,
 Transformers 4.57.3, Pillow 12.0.0, Gradio 6.16.0, PEFT 0.18.0 and Accelerate
-1.12.0. Apple MPS inference and local Chrome playback have been exercised; numeric
-LoRA training and CUDA execution remain unverified. Keep the three original Conda
+1.12.0. Apple MPS FP32 LoRA forward/backward/update, adapter reload and generation
+are verified; CUDA execution remains unverified. Keep the three original Conda
 environments until their retirement is personally accepted. Future CUDA execution
 uses shared code with a separately verified CUDA environment.
 
@@ -153,31 +154,87 @@ Historical coverage does not count as completed Schema 3 coverage.
 ## Review and prepare SFT
 
 ```sh
-open data/training/t0_review/schema3/review.html
+python scripts/review_sft.py
 ```
 
-The new T0 review contains Harvard/train, Acadia/validation and admixpasture/test pairs,
-original new-contract responses and proposed corrected targets. Everything remains
-pending. The earlier Schema 2 review remains unchanged in the parent directory.
+Open **http://127.0.0.1:7861**. The three T0 examples have been personally approved and exported.
+Review one image pair and its proposed answer at a time. Use partition/location/status
+filters, Previous/Next, and the expandable target/evidence/provenance details. Set your
+reviewer name and intended use once. **Approve & authorize use** validates the exact
+target, images, prompt and physical partition, records your data-use authorization and
+exports through the existing SFT converter. No manifest rights or teacher response is
+rewritten. This records your authorization, not an independent legal determination.
 
-After explicit response and image-rights approval, the converter supports all partitions:
+Approve advances through pending examples; Reject excludes an example; Skip leaves it
+pending. Edit Target opens the complete JSON editor; Save invalidates any prior approval.
+Keyboard shortcuts outside text fields: **A** approve, **R** reject, **S** skip, **E** edit,
+**←/→** navigate. For bulk approval, explicitly mark unchanged targets reviewed, select
+them under Bulk approval, then approve the selection. Unreviewed selections are blocked.
+
+Progress persists across restarts. Refresh revalidates approvals and removes blocked
+examples from exports. The three files below always belong to one published snapshot:
+
+```text
+data/training/review/current/
+  state.json             # Decisions, target checksums and audit history
+  split-plan.json        # Physical-location-disjoint assignments
+  reviews/               # Converter-eligible approval records
+  train.jsonl
+  validation.jsonl
+  test.jsonl
+```
+
+Counts show whether at least one example is exported in each T0 partition. The current
+exports contain one train, one validation and one test example. Approval never launches training. The `current` symlink
+switches atomically; `versions/` retains current and previous snapshots for recovery.
+Use the complete data root when relocating; image references remain data-root relative.
+
+Prepare future two-image candidates without manual approval-file editing:
 
 ```sh
-python scripts/convert_sft.py --result data/inference/episode015b-train.json \
-  --review /path/to/approved-review.json --split-plan /path/to/split-plan.json \
-  --split train --output data/training/t0/train.jsonl
+python scripts/review_sft.py --import-result data/inference/RESULT.json \
+  --partition train --prepare-only
+# Optional: --target /path/to/corrected-alias-target.json
+python scripts/review_sft.py --import-jsonl /path/to/pending-schema3.jsonl --prepare-only
 ```
 
-Use `--split validation` or `--split test` with the corresponding reviewed record.
-Exports preserve exact temporal-v4 text, image placement, aliases, portable paths,
-accepted assistant JSON and provenance. Invalid teacher responses require independently
-corrected, validated and human-approved targets; malformed raw text is never a label.
-Historical prompts cannot be relabeled as Schema 3 supervision. No real approved
-training dataset or trainer is supplied by this milestone.
+Imports are pending and idempotent. Invalid teacher responses may be corrected in the
+editor, but their original text remains unchanged. Only exact temporal-v4/Schema 3
+records are active. The earlier review materials are archived byte-for-byte under
+`data/training/t0_review/historical_schema2/`; the static Schema 3 packet remains a
+reference/import seed under `data/training/t0_review/schema3/`.
 
-The [training contract amendment](docs/training_contract.md) retains frozen V3.1's
-LoRA methodology while updating the target and evaluation semantics. The next milestone
-is the complete local one-train/one-validation/one-test, five-update mechanics check.
+`--data-root` (or `VLM_DATA_DIR`) and `--port` are configurable. This is a trusted local
+Mac/Linux application, not a shared authenticated service. Export validation establishes
+structure, provenance and approval, not factual truth. Local training follows the
+[training contract amendment](docs/training_contract.md).
+
+## Local multimodal LoRA
+
+```sh
+conda activate vlm-time-machine
+python scripts/train_sft.py --config configs/sft_debug.json
+```
+
+This launches the official T0: validate/freeze the existing approved 1/1/1 exports,
+load the pinned cached Qwen3-VL-2B student, audit assistant-only masks, measure initial
+losses and base test generation, perform exactly five train-only LoRA updates, save
+the adapter, reload it in a fresh process, then measure final losses and adapted test
+generation. Evaluation, raw predictions, provenance, metrics, report and loss plot
+go into a unique Git-ignored `data/training/runs/<UTC timestamp>-<id>/` directory.
+
+No manual dataset preparation is needed. The completed official MPS FP32 run targeted
+196 language projections and 8,716,288 trainable parameters; all original weights
+stayed unchanged and fresh-process adapter reload passed. Train/validation loss fell
+from 1.213842/1.534819 to 0.792093/1.208952. The held-out adapted answer gained strict
+Schema 3 compliance but still predicted the wrong change type. One test example cannot
+establish generalization; human semantic metrics remain unscored. The command above
+starts a new independent run; closure did not rerun training or inference.
+
+Next milestone: **100 training, 20 validation and 30 test examples**, with approved
+supervision and physical-location-disjoint partitions, followed by larger local SFT.
+This dataset and experiment are planned, not completed. See [training.md](docs/training.md)
+for the official measurements, tensor shapes, loss mechanics and evaluation commands.
 
 ## Data and verification
 
@@ -186,7 +243,7 @@ data/
   collected/manifest.json
   collected/images/          # Flat original files; stable canonical registry
   inference/                 # Immutable valid, invalid and historical results
-  training/                  # Pending reviews and, only after approval, exports
+  training/                  # Human reviews, approved exports and independent SFT runs
 ```
 
 Transfer the entire data root; paths also support `VLM_DATA_DIR`. Everything under
@@ -196,9 +253,10 @@ Transfer the entire data root; paths also support `VLM_DATA_DIR`. Everything und
 python -m unittest discover -s tests -q
 ```
 
-Milestone verification: **113 tests passed**, **488 protected artifacts unchanged**.
-The current UI and frozen Schema 3 contract have been personally tested and accepted
-by the user; supervision and image-rights approvals remain separate and pending.
+Current regression verification: **144 tests passed**. Earlier Schema 3 migration
+verification preserved **488 protected artifacts unchanged**.
+The visualization UI and frozen Schema 3 contract have been personally tested and accepted
+by the user; the three T0 targets and scoped image-use authorizations are now approved.
 
 See [ARCHITECTURE.md](ARCHITECTURE.md) for interfaces and the complete output example,
 and [PROGRESS.md](PROGRESS.md) for measured outcomes and limitations.

@@ -28,6 +28,7 @@ def read_config(argv=None):
     """Read explicit configuration, apply CLI/root overrides, reject invalid values."""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--config', default=str(CONFIG))
+    parser.add_argument('--adapter-path', help='Saved LoRA directory; validates base revision, harness and processor bounds')
     parser.add_argument('--metadata', choices=('on', 'off'), help='Contextual dates/location; default from config (on)')
     parser.add_argument('--temporal-profile', choices=('auto', 'on', 'off'), help='Computed window profile; auto follows metadata for v3')
     for name in ('model-id', 'revision', 'adapter', 'device', 'dtype', 'cache-dir',
@@ -46,7 +47,7 @@ def read_config(argv=None):
     config = json.loads(Path(args.pop('config')).read_text())
     config.setdefault('temporal_profile', 'auto')
     expected = set(json.loads(CONFIG.read_text()))
-    if set(config) != expected:
+    if set(config) - {'adapter_path'} != expected:
         raise ValueError('Configuration keys must match configs/inference.json')
     inspect = args.pop('inspect_inputs')
     if args.pop('list_sequences'):
@@ -150,6 +151,8 @@ def runtime_info(adapter):
                    machine=platform.machine(), device=adapter.device, dtype=adapter.dtype,
                    dependencies=versions, mps_fallback=os.environ.get('PYTORCH_ENABLE_MPS_FALLBACK', '0'),
                    cuda_version=adapter.torch.version.cuda)
+    if getattr(adapter, 'adapter_identity', None):
+        runtime['lora_adapter'] = adapter.adapter_identity
     return runtime
 
 

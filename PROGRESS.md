@@ -2483,3 +2483,370 @@ Next milestone: actual local T0 multimodal LoRA training with the fixed 1/1/1
 train–validation–test workflow, five updates and fresh-process adapter reload. Target
 and image-rights approvals remain pending; UI/contract acceptance does not approve
 supervision. MPS training mechanics and evaluation remain to be implemented and verified.
+
+
+## Episode 015C — Standalone supervision review
+
+Added `scripts/review_sft.py` using the existing Gradio/Pillow environment. One pair is
+shown at a time in the existing cream/green review style; concise target fields are
+prominent, with full JSON, evidence, original output, rights and provenance expandable.
+Partition/location/status filters, previous/next, keyboard shortcuts, persistent decisions
+and pending/approved/rejected/export counts support a bounded local review queue.
+`--import-result --partition` and pending Schema 3 JSONL import prepare further candidates
+without generating inference or writing approval files manually. Only two-image exact
+active-contract records are accepted; invalid teacher output may be corrected in the editor.
+
+Approve combines explicit target approval and authorization for the stated data use.
+It binds reviewer/time, source-result checksum, exact target checksum, partition, image
+checksums and license/attribution snapshots. A minimal `convert_sft.scoped_rights` path
+accepts that authorization alongside the existing registry-approval path. Collection
+metadata remains untouched, registry rights rejections still block conversion, and no
+approval is inferred from source licensing or JSON validity. The existing converter alone
+performs prompt parity, integrity, schema and physical-location split validation/export.
+
+`ReviewStore.publish` uses one atomic directory-symlink switch for decisions, individual
+review records, split plan and all three JSONLs. Current/previous snapshots are retained;
+older application-owned snapshots are discarded to avoid quadratic dataset storage.
+A file lock serializes writers, and stale tabs cannot approve a changed displayed target.
+Edit invalidates approval; reject removes export; skip stays pending. Restart/Refresh
+rechecks approved inputs and removes any that fail. Bulk approval requires each unchanged
+target to have been explicitly marked reviewed by the same reviewer before selecting it.
+The local workflow is not an authenticated multi-user service; exported image hashes must
+still be verified by the future trainer. The app never starts training.
+
+Archived six obsolete Schema 2 packet files under
+`data/training/t0_review/historical_schema2/`, preserving every byte. The old review URL
+now has a small locator, and the static Schema 3 packet's historical link was updated.
+The Schema 3 packet remains the import/reference seed; the single active implementation
+is the Python review app. Inventory:505 preexisting data files, with six verified moves
+and only that one active HTML link change; images, manifest, inference and proposed target
+JSONLs remain unchanged. Evidence is under ignored `data/training/episode015c_*` files.
+
+Test-driven checks cover real converter eligibility, all three partitions, a disjoint
+1/1/1 fixture reaching T0-ready, reject/skip/edit/restart, repeated approval, invalid targets,
+changed pixels/prompts/authorization/targets, rights rejection, partition leakage, explicit
+bulk marking, exact editor text, atomic-publication failure and archive preservation.
+Browser testing found Gradio Code.postprocess strips whitespace, incorrectly flagging an
+unchanged target as edited. Switched only the target editor to a multiline Textbox and
+added an actual-component regression test; read-only JSON details still use Code.
+
+Actual Chrome verification used temporary synthetic fixtures for every approval/edit/
+rejection: approve→JSONL, automatic advance, skip, rejection, status filtering, edit→export
+removal, malformed-target blocker, keyboard skip, marked/selected bulk approval, repeat
+approval deduplication, refresh and reload persistence pass. The real page was only
+navigated: Harvard, Acadia and admixpasture load all six actual photographs. No real target
+or rights were approved. Three real candidates remain pending; train/validation/test
+exports are empty. No inference, downloads, training, dependencies or visualization UI
+changes. No commit/push. Broader 100–500-example throughput is not formally measured;
+bulk publication validates all approved records and may take longer as the dataset grows.
+
+
+Final verification: **130 automated tests pass** (113 existing plus17 review tests).
+A complete fixture 1/1/1 dataset passes converter validation with physical locations
+separated. Chrome159 confirms process-restart persistence, all three filters and keyboard
+navigation in addition to the actions above. The only browser-test retry after the editor
+fix corrected a test-driver dropdown selector; no product filter defect was found.
+Gradio emits nonblocking Starlette deprecation and test event-loop ResourceWarnings;
+no dependency changes were made. Saved screenshot and report:
+`data/training/episode015c_review.png` and `episode015c_verification.json`.
+All505 inventoried artifacts pass the relocation/link-aware integrity check. Real progress
+is exactly3 pending /0 approved /0 rejected, with0/0/0 exports. Docs/ignore/whitespace
+checks pass. Local UI verification processes and temporary fixture/browser files are
+removed after verification. No commit or push.
+
+Launch: `conda activate vlm-time-machine`, then `python scripts/review_sft.py` and open
+http://127.0.0.1:7861. Review and Approve the three candidates personally; resulting
+`data/training/review/current/{train,validation,test}.jsonl` needs no additional approval
+command. Next milestone remains actual local multimodal LoRA T0; nothing trains here.
+
+## Episode 016 — Local multimodal SFT implementation and readiness
+
+Date: 2026-12-23. **READY for the user's official five-update T0 launch.** The official
+experiment was not executed. One isolated temporary optimizer update was executed
+for mechanical verification; its adapter was removed and cannot initialize T0.
+No commits, pushes, merges, dependency changes, teacher inference or data collection.
+
+Read the continuity documents, frozen V3.1 PDF and authoritative amendment before
+implementation. HEAD remains `c16a062` on `dev`. Existing uncommitted Episode015C
+review/converter/docs work was preserved. The previous continuity file's pending
+approval state was stale: the user has now personally approved all three exports.
+Actual converter replay validates the exact prompt, complete Schema3 targets, scoped
+authorizations, source-result provenance, image integrity/portable paths and the
+physical-location-disjoint Harvard/Acadia/admixpasture 1/1/1 split. No approved bytes
+were edited and no review actions were performed by the agent.
+
+Frozen export SHA-256 values:
+
+- Train: `1f9aff94dc166b1156405ea1ff1b708916d05c49423d8012ab69eacd6041c097`.
+- Validation: `2dd58fd91b13333b851a539ff4a98022d49a872fa02c9c817bebd2b962ab2be5`.
+- Test: `994960249a2549f35ad6e946e89d0aa45e4096e00132baba4df5c244a0d394bf`.
+
+Implemented `sft_dataset.py`, `train_sft.py`, `evaluate.py`, `configs/sft_debug.json`
+and focused `test_training.py`. Reuses the existing converter, harness validation
+and Qwen loader/generation path. Minimal `--adapter-path` support checks base revision,
+harness and processor bounds and records adapter identity in inference runtime.
+The single training command freezes dataset bytes, audits masks, measures initial
+losses/base test, initializes fresh LoRA, performs five train-only updates, verifies
+frozen weights, saves adapter only, reloads in a fresh interpreter, measures final
+losses/adapted test and writes reusable evaluation, report and loss/gradient plot.
+Larger datasets use seeded shuffling and token-normalized accumulation, including
+incomplete epoch groups; forward microbatch size remains explicitly one.
+
+The unified environment was verified unchanged: Python3.12.12, torch2.9.1,
+torchvision0.24.1, transformers4.57.3, PEFT0.18.0, accelerate1.12.0,
+matplotlib3.10.8. Initial sandbox MPS=False was an access limitation; an authorized
+unsandboxed probe returned MPS=True. Actual verification used **MPS / FP32 / SDPA**,
+no CPU fallback, mixed precision, quantization or gradient checkpointing.
+
+Downloaded only `Qwen/Qwen3-VL-2B-Instruct`, revision
+`89644892e4d85e24eaac8bacfd4f463576704203`, into the existing Hugging Face cache.
+The ten retained model/processor files total **4,266,640,306 bytes** (~3.97GiB).
+Every file was SHA-256 recorded and the weight blob hash matched its content-addressed
+cache name: `7de1838c87a5349b016c26a1c3f7d2bc400a3d485f95ef39a7059ffd734977a0`.
+No duplicate/full pretrained model copy was written. Available space before download
+was ~19.10GiB; projected reserve after download plus a 2GiB temporary allowance was
+13.12GiB. A Transformers4.57 AutoProcessor discovery probe ignored local-only intent
+and queried `main`; loading the processor from the resolved cached snapshot removes
+that unintended network/revision ambiguity without changing image processing.
+
+Actual loss-mask audit (same shapes for IDs, attention and labels):
+
+| Split | Sequence shape | Pixel tensor | Grid shape | Supervised | Masked |
+| --- | --- | --- | --- | ---: | ---: |
+| Harvard train | `[1,2107]` | `[1872,1536]` | `[2,3]` | 302 | 1805 |
+| Acadia validation | `[1,2040]` | `[1872,1536]` | `[2,3]` | 309 | 1731 |
+| Pasture test target audit | `[1,2057]` | `[1872,1536]` | `[2,3]` | 324 | 1733 |
+
+Each grid is `[1,26,36]`; 468 image placeholder tokens plus four visual boundary
+positions are masked. Exact student inference-prefix IDs/attention/visual-tensor
+parity passes for all three. Decoded supervised text equals the approved entire JSON
+plus `<|im_end|>`; assistant template headers and terminal template newline are not
+labels. No truncation; actual batch1 needs no padding, with padding behavior covered
+by a focused test. Causal CE shifts once; tests verify alignment and the actual
+accumulated optimizer update against a combined unequal-token-length objective.
+
+Loaded-model audit: **196** targeted language projections, **392** LoRA tensors,
+**8,716,288 trainable parameters**, **2,127,532,032 frozen original parameters**.
+All vision/merger/base weights stay frozen. Standard initialization gave **196/392**
+nonzero gradient tensors and **196/392** changed tensors on the first update, as
+expected for initially zero B and nonzero A factors.
+
+Measured temporary verification, using the official config except updates=1:
+
+| Measurement | Actual value |
+| --- | ---: |
+| Initial train CE (eval) | 1.2138417959 |
+| Initial validation CE (eval) | 1.5348193645 |
+| Training forward CE | 1.2138431072 |
+| Gradient norm before clip1.0 | 1.9567759037 |
+| One-update LoRA delta L2 | 0.2139295505 |
+| Maximum absolute parameter change | 0.0000999999902 |
+| Update time, including gradient/delta checks | 4.6728616662s |
+| Reloaded final train CE | 1.0702862740 |
+| Reloaded final validation CE | 1.4290714264 |
+| Complete temporary pipeline time | 58.5315070420s |
+| Adapter directory bytes | 34,987,971 |
+| Temporary run bytes before cleanup | 35,257,515 |
+
+All gradients and updated factors were finite. Every **625** original parameter
+tensor checksum matched before injection and after training; no frozen gradient was
+present. Adapter tensors matched saved checksums in fresh process **91348**; training
+process was **91326**. Both final loss paths used eval/no-grad. Only the train example
+entered the optimizer, and neither validation nor test changed the configuration.
+
+Test generation used the same1,733-token prefix, greedy decoding and1,800-token cap
+for base/adapted models. Base generated253 tokens in11.274464s; adapted generated243
+tokens in11.667209s. Base raw text had Markdown fences and failed strict JSON syntax;
+it was preserved as invalid without stripping/repair. Adapted output passed JSON,
+Schema3, image-reference and evidence-structure checks. Suitability and change presence
+agreed with reference; change type did not (vegetation rather than weather_lighting;
+precision/recall/F1=0, TP0/FP1/FN1). Human grounding/temporal/unsupported-claim/consistency
+fields remain null, not automatically scored. This is mechanical evidence and a
+preliminary observation; one held-out example establishes no quality/generalization gain.
+
+Memory measured at100ms intervals: training sampled peak MPS allocation
+**28,295,820,288 bytes (26.35GiB)**; sampled peak driver allocation
+**32,034,914,304 bytes (29.83GiB)**. Process RSS high-water was
+**13,243,809,792 bytes (12.33GiB)**, while sampled current RSS peaked at5.08GiB.
+These unified-memory quantities overlap and must not be summed. Fresh-reload sampled
+peak allocation/driver was8.84/11.04GiB. Swap was4,456,448 bytes. Lowest sampled free
+disk was16,068,157,440 bytes (~14.96GiB); reserve stayed above10GiB. MPS peaks are
+sampled, not exact allocator high-water values.
+
+TDD began with failing imports for unimplemented modules, then added converter replay,
+target isolation, mask/padding/terminator, causal CE, unequal-token accumulation,
+incomplete groups, validation no-grad, resource guard, adapter compatibility and
+invalid-output denominator tests. **144 tests pass**: all130 existing plus14 focused
+new tests. Existing Gradio/asyncio unclosed-loop ResourceWarnings remain nonblocking.
+`git diff --check` passes. Documentation now describes implemented behavior only;
+the frozen PDF and active temporal/schema/calendar contracts remain unchanged.
+
+Temporary verification adapter, snapshot, predictions, plot and run directory were
+automatically removed after success. Temporary diagnostic log and PDF extraction
+cache were removed after transferring measurements here. No official run directory
+was created. Reusable implementation/tests and the single student cache are retained.
+
+User launch (no manual preparation or intervention):
+
+```sh
+conda activate vlm-time-machine
+python scripts/train_sft.py --config configs/sft_debug.json
+```
+
+Output: `data/training/runs/<UTC timestamp>-<id>/`. The original base is always loaded;
+there is no adapter initialization/resume argument for training. Detailed commands,
+tensor explanations, LoRA mathematics and evaluation denominator policy are in
+`docs/training.md`. CUDA, checkpointing-enabled training, larger empirical datasets,
+microbatch>1, semantic judgments and exact optimizer resume remain unverified/future.
+
+Final cleanup check: **15.084GiB free**; no verification directory or official run
+exists. Final working tree has7 modified tracked files and8 untracked source/doc/test
+files, including preserved Episode015C changes; PROJECT.md remains ignored. No files
+were staged, committed, pushed or merged. Final regression144/144 passes and whitespace,
+documentation links, export hashes and ignore checks pass.
+
+## Episode 016 closure — Official five-update T0 completed
+
+Date: 2026-12-23 local / 2026-12-24 UTC. **Official local multimodal SFT is complete
+and verified.** The user executed run `20261224T003420.732021Z-3fc0a96d`, retained at
+`data/training/runs/20261224T003420.732021Z-3fc0a96d/`. This supersedes the earlier
+readiness-only state above. Closure reads and checks existing artifacts; it does not
+rerun training, regenerate inference, change dependencies or modify approved data.
+
+### Configuration, supervision and integrity
+
+Actual student: `Qwen/Qwen3-VL-2B-Instruct`, revision
+`89644892e4d85e24eaac8bacfd4f463576704203`, **MPS / FP32 / SDPA**. PEFT LoRA rank 8,
+alpha 16 (scaling 2), dropout 0, bias none; explicit AdamW, constant LR 1e-4, weight
+decay 0, clipping 1.0, microbatch 1, accumulation 1, seed 42, exactly five updates.
+No quantization, checkpointing, backend fallback or dependency changes. The saved
+configuration matches `configs/sft_debug.json` apart from the resolved data-root path.
+Targets are language-only q/k/v/o and gate/up/down projections: **196 modules**, **392
+LoRA tensors**, **8,716,288 trainable parameters**. All **2,127,532,032 original
+parameters**, including vision encoder and mergers, remain frozen. The run records
+byte-identical checksums for all **625 original parameter tensors**, with no frozen
+gradients. The active temporal-v4 / Schema 3 / envelope 4 / calendar-v1 contract is unchanged.
+
+Frozen train/validation/test files each contain one approved example and match the
+current exports and recorded SHA-256 values exactly. Converter replay passes source,
+review, prompt, image integrity and physical-location-disjoint split checks. Harvard
+is training (92 days), Acadia validation (one day), admixpasture test (one day).
+The whole approved assistant JSON plus `<|im_end|>` is supervised; system/user text,
+image placeholders, visual delimiters, assistant header and padding are masked.
+Saved decoded supervised spans match the approved targets byte-for-byte plus the
+terminator. Prefix parity passes, causal shifting is once, and truncation is false.
+
+| Partition | IDs / attention / labels | pixel_values | image_grid_thw | Supervised | Masked |
+| --- | --- | --- | --- | ---: | ---: |
+| Train | `[1,2107]` | `[1872,1536]` | `[2,3]` | 302 | 1805 |
+| Validation | `[1,2040]` | `[1872,1536]` | `[2,3]` | 309 | 1731 |
+| Test target audit | `[1,2057]` | `[1872,1536]` | `[2,3]` | 324 | 1733 |
+
+Each image grid is `[1,26,36]`; 468 image tokens plus four visual delimiter positions
+are masked. Actual microbatch-one inputs contain no padding. Test target tokenization
+is an audit only; generation receives no reference answer, and test never enters CE
+optimization. Validation uses eval/no-grad and never selects the final checkpoint.
+
+### Actual optimizer and evaluation measurements
+
+All five metrics records use only train index 0 and 302 supervised tokens. Forward
+loss below is measured before the corresponding optimizer update; the final evaluation
+loss is measured after update five and fresh reload.
+
+| Update | Forward CE | Gradient norm before clipping | Changed tensors | Step delta L2 | Max absolute delta | Seconds |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 1 | 1.213843107 | 1.956775904 | 196/392 | 0.213929550 | 0.000099999990 | 2.985647 |
+| 2 | 1.070285797 | 1.371755719 | 392/392 | 0.250006130 | 0.000100135701 | 2.919505 |
+| 3 | 0.964477062 | 0.962981761 | 392/392 | 0.251537330 | 0.000100361081 | 2.986632 |
+| 4 | 0.894414246 | 0.730374932 | 392/392 | 0.245969349 | 0.000100672973 | 3.030160 |
+| 5 | 0.840927064 | 0.691467643 | 392/392 | 0.239186004 | 0.000101073150 | 3.031881 |
+
+Finite gradients: 196 nonzero factor tensors at update one, then all 392 at updates
+2–5, consistent with standard initially zero B factors. Total displacement from
+initialization is **L2 1.106999806**. Independently reading the saved adapter gives a
+nonzero B-factor norm of **0.911428881**. Initial train/validation eval CE was
+**1.213841796 / 1.534819365**; final train/validation CE was
+**0.792093039 / 1.208952427**. Final update five was predetermined; no validation/test
+selection or reactive hyperparameter change occurred.
+
+Five update times sum to **14.953825 s**, including gradient/delta checks. Recorded
+pipeline duration is **64.329262 s**, including baseline/final evaluation, generation,
+integrity checks, fresh reload and plotting. Adapter directory size is **34,987,971
+bytes**; adapter weights alone are **34,922,600 bytes**. Current run files total
+**35,281,190 bytes**, excluding Finder metadata. `status.json` records 35,280,302 bytes
+at its earlier measurement point, before status/report were written; this is expected
+from the artifact write order, not missing data. No full base checkpoint was copied.
+
+Training memory sampled every 100 ms: MPS allocation peak **27,769,967,616 bytes
+(25.86 GiB)**; driver peak **32,156,499,968 bytes (29.95 GiB)**; process RSS high-water
+**13,217,333,248 bytes (12.31 GiB)**. Sampled current RSS peak was 5.24 GiB. Reload
+sampled allocation/driver peaks were 8.84/11.04 GiB. Swap was 4,456,448 bytes.
+Minimum sampled free disk across training/reload was **16,172,015,616 bytes (15.06
+GiB)**, preserving the 10-GiB reserve. Unified-memory quantities overlap; do not add
+them together. MPS maxima are sampled rather than exact allocator peaks.
+
+Fresh-process reload is recorded with training PID **91543** and reload PID **91549**.
+All saved adapter tensors matched after reload; final losses and adapted evaluation
+match their separate result files. Closure independently verified all **392 adapter
+tensor hashes**, FP32 dtype, language-only names and parameter count; all ten cached
+model-file hashes; and all **625 baseline frozen hashes** against cached original
+weights cast to FP32, without instantiating a model or executing forward/generation.
+Runtime's final frozen-weight equality remains supported by its saved integrity
+record and the trainer's mandatory before/after assertion.
+
+### Held-out comparison and limits
+
+Both generations used the same **1,733-token** test prefix, ordered images, image
+bounds, revision, backend, precision and greedy configuration (1,800-token cap,
+cache enabled, seed 42). Base: **253 generated tokens / 10.662932 s**. Adapted:
+**279 tokens / 12.216844 s**. Neither reached the token cap; neither had a runtime error.
+
+Base raw text is fenced with Markdown and therefore fails strict JSON and Schema 3;
+no repair is applied. Adapted raw text is unfenced valid JSON and passes Schema 3,
+image-reference and evidence-structure checks. Suitability `good` and change presence
+`yes` match reference. **Change type is still wrong: `vegetation` rather than the
+approved `weather_lighting`**; precision/recall/F1 are all zero (TP 0, FP 1, FN 1).
+The base's literal text also says vegetation but remains unscorable under strict parsing.
+Invalid attempts remain in all-attempt denominators; conditional multi-label scores
+are not fabricated for the invalid base output.
+
+The adapted response still uses generic evidence descriptions and claims unchanged
+lighting/camera settings, conflicting with the reviewed reference's changed cloud
+cover/illumination and exposure caution. Structural compliance improved on this one
+example; this does not demonstrate visual grounding or improved temporal reasoning.
+Human visual-grounding, temporal-appropriateness, unsupported-claim and consistency
+scores remain null. A 1/1/1 dataset, one held-out example and a validation-loss decrease
+cannot establish generalization, statistical benefit or production quality.
+
+Closure rescored the saved raw predictions with the reusable evaluator and matched
+all saved per-example metrics and aggregate summaries exactly. The saved PNG loss/
+gradient plot decodes correctly and agrees with the logged trajectory. Original raw
+predictions and all run artifacts remain untouched and Git-ignored.
+
+### Closure checks and next milestone
+
+Full regression: **144 tests passed**. Existing nonblocking asyncio/Gradio unclosed-loop
+warnings remain; no dependency change was made. The closure inventoried **553 data
+artifacts**, excluding Finder `.DS_Store` files, to verify preservation through tests,
+documentation and commit preparation. README and ARCHITECTURE now state official local
+SFT is implemented and verified; `docs/training.md` records the actual official run,
+not just the earlier one-update diagnostic. Ignored PROJECT.md has continuation details.
+
+The next milestone is **100 training, 20 validation and 30 test examples**, followed
+by **larger local SFT**. These counts are targets, not an existing approved dataset.
+Preserve T0, prepare and personally approve expanded supervision, freeze physical-
+location-disjoint partitions, and declare the larger run configuration before training
+from the base student. This new scope does not rewrite the frozen V3.1 PDF. No expanded
+data preparation, training, inference or RunPod work was executed during closure.
+
+The user authorized a local commit of the existing review/converter integration,
+training/evaluation implementation, focused tests and documentation. Explicit staging
+excludes data, cached model weights, adapters, generated artifacts, PROJECT.md and the
+internal PDF. No push or merge is authorized or performed.
+
+Final closure checks: all **553 inventoried data artifacts remain byte-identical**;
+all **556 protected paths** (including PROJECT.md, internal PDF and review symlink)
+are Git-ignored. No dataset, model, adapter or generated run file is tracked or staged.
+The explicit commit allowlist contains **15 source/config/test/documentation files**,
+including the previously uncommitted review/converter prerequisite and its tests.
+Staged whitespace and documentation-link checks pass; regression remains 144/144.
