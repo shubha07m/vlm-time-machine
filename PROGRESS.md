@@ -1,5 +1,23 @@
 # Development Progress
 
+## Milestone index
+
+This log preserves the original chronology, including superseded decisions and failures.
+For current operations use the [user guide](docs/user_guide.md); for current planning,
+use the [training contract](docs/training_contract.md). Historical 100/20/30 references
+below record the decision at that time; Episode017 supersedes them with **100/20/20**.
+
+- [Episode 007 - Pilot Execution and Follow-up Decisions](#episode-007---pilot-execution-and-follow-up-decisions)
+- [Episode 008 - Portable VLM Inference and Explicit Harness](#episode-008---portable-vlm-inference-and-explicit-harness)
+- [Episode 012 — Pre-SFT temporal intelligence integration](#episode-012--pre-sft-temporal-intelligence-integration)
+- [Episode 013 — Unified location playback and bounded demo preparation](#episode-013--unified-location-playback-and-bounded-demo-preparation)
+- [Episode014 — Collection-wide offline inference campaign](#episode014--collection-wide-offline-inference-campaign)
+- [Unified local environment — 2026-12-22](#unified-local-environment--2026-12-22)
+- [Episode 015B — Schema 3 consolidation — verified 2026-12-23](#episode-015b--schema-3-consolidation--verified-2026-12-23)
+- [Episode 015C — Standalone supervision review](#episode-015c--standalone-supervision-review)
+- [Episode 016 closure — Official five-update T0 completed](#episode-016-closure--official-five-update-t0-completed)
+- [Episode 017 — Product presentation and evidence consolidation](#episode-017--product-presentation-and-evidence-consolidation)
+
 ## Episode 001 - Repository Initialization
 
 Date: 2026-12-21
@@ -2850,3 +2868,176 @@ are Git-ignored. No dataset, model, adapter or generated run file is tracked or 
 The explicit commit allowlist contains **15 source/config/test/documentation files**,
 including the previously uncommitted review/converter prerequisite and its tests.
 Staged whitespace and documentation-link checks pass; regression remains 144/144.
+
+
+## Episode 017 — Product presentation and evidence consolidation
+
+Date: 2026-12-23 local / 2026-12-24 UTC. Status: implemented and verified; uncommitted
+for user review on dev. No new inference, training, model downloads, collection,
+dependency changes, external publication, commit, push or merge were performed.
+The official T0 measurements above remain historical evidence, unchanged.
+
+### Active product and preservation decision
+
+The completed Schema3 campaign removes the need for active historical fallback.
+`app.py` and `result_reader.py` now select **valid Schema3 only**, by exact ordered
+canonical endpoints and metadata/profile condition. Default remains ON/ON even if
+only an ablation exists. Latest valid creation time/filename resolves duplicates.
+`schema3_results` is a compatibility alias of the single current index for the existing
+campaign planner, not a second product implementation. Schema1/2 validation moved
+into isolated `research_results.py`; original result files did not move or change.
+
+Current physical-location coverage: **234 photos /25 places /209 adjacent transitions**;
+**190 valid,11 invalid,0 missing,8 chronology-unresolved** under metadata/profile ON.
+All photographs remain visible. Invalid, missing and chronology-unresolved analyses
+have explicit unavailable messages; no older answer or different condition fills them.
+Coverage no longer mixes historical and active analyses. Pair-scoped interpretation
+remains tied to its endpoints even when another photograph intervenes in a journey.
+The frozen temporal-v4 contract, calendar-v1 and model adapter were not edited.
+
+### Pre-training inference evidence, recomputed
+
+`inference_benchmark.py` reads the two original campaign ledgers and nominated files,
+including invalid outputs. It validates actual image bytes, attempt-file hashes,
+model/revision, adapter, context/temporal provenance, generation/image settings and
+complete recorded runtime. Original attempt before explicit reuse; earliest start/path
+breaks duplicate nominations. No success/latency-based selection. No duplicate
+nominations or pair/provenance mismatches occurred. Reused entries do not bind their
+original file hash; the retrospective report stores present hashes and discloses this.
+
+**201 pairs**,230 verified image identities:185 new/new,13 reused/new,2 new/reused,
+1 reused/reused. Both ledgers omit the same8 chronology pairs.23 other result files
+plus one demo-review report are excluded as non-nominated; every path/reason is in
+`data/benchmarks/schema-optimization.json`. All original raw files are retained.
+
+| Matched population | Schema2 | Schema3 |
+| --- | ---: | ---: |
+| Strict JSON valid | 148/201 | 201/201 |
+| Schema-specific valid | 143/201 | 190/201 |
+| Failures | 58 | 11 |
+| Total input/generated tokens | 394036 /106127 | 350017 /52523 |
+| Mean generated tokens | 527.995025 | 261.308458 |
+| Median generated tokens | 536 | 260 |
+| Mean generation seconds | 35.654605 | 16.936881 |
+| Median generation seconds | 35.954284 | 16.742627 |
+
+Paired new-minus-old latency:mean−18.717724s,median−19.011307s; generated tokens:
+mean−266.686567,median−269; input tokens:−219 for every pair. Relative reductions:
+52.497% generation time,50.509% output tokens,81.034% failure rate. Transition outcomes:
+134 valid→valid,56 invalid→valid,9 valid→invalid,2 invalid→invalid. Regressions are explicit.
+
+Restricting to185 newly attempted in both campaigns:127→174 structurally valid,
+58→11 failures; mean35.822552→17.058205s,528.145946→262.562162 output tokens.
+The original three-pair check also reproduces:40.660918→15.275073s (62.433% lower),
+589.666667→256.333333 generated tokens (56.529% fewer),all three valid on both sides.
+Those three are included in201; they are not independent additional replications.
+
+Separate collection-wide **new-attempt** totals:
+
+| Campaign | Attempts | Valid /invalid | Generation seconds | Input /generated tokens |
+| --- | ---: | ---: | ---: | ---: |
+| Historical Schema2 | 187 | 129 /58 | 6710.196224003332 | 366841 /98923 |
+| Current Schema3 | 198 | 187 /11 | 3358.487928299932 | 344748 /51754 |
+
+Schema3 new-attempt structural validity94.444444%;zero runtime errors in both.
+Historical14 reuse/current3 reuse and8 skips each are excluded from new-attempt costs.
+Recorded model-load4.194582/5.621340s and session elapsed6726.869870/3378.773886s
+are reported separately from generation. Source summary counts/tokens/times agree
+with sums recomputed directly from raw attempt records.
+
+All matched records use Qwen3-VL-4B-Instruct revision
+`ebb281ec70b05090aa6165b016eac8ec08e71b17`,adapter qwen3_vl/v1,no LoRA,MPS FP16,
+SDPA,seed0,greedy,1800-token cap,2RGB images,65536–262144 pixel bounds. Runtime
+versions/platform fields match. M4 Max is project provenance; machine serial/load,
+thermal/power state and synchronized timing control were not recorded. Prompt and
+contract changed together. No randomized experiment, isolated field-count effect,
+semantic reasoning improvement or statistical generalization is claimed.
+
+Representative failures remain documented: old Acadia JSON has an invalid control
+character; all11 new failures are valid JSON violating unsuitable/indeterminate
+consistency, including9 regressions. Structurally valid seasonal/viewpoint claims can
+still be wrong. Full methods, denominators and limitations: docs/inference_benchmark.md.
+
+### Presentation and documentation ownership
+
+README shortened **262→108 lines**, with actual application hero, compact evidence table,
+readable two-row Mermaid flow, honest fresh-clone prerequisites and documentation map.
+Detailed operational instructions moved to docs/user_guide.md. ARCHITECTURE describes
+implemented interfaces and current-only playback; training.md retains all measured
+T0 mechanics. training_contract.md removes obsolete pending/planned status and adopts
+V4. PROGRESS history is unchanged except this appended episode and the milestone index.
+Ignored PROJECT.md is compact current continuity. Source research documents remain;
+collection-plan operational pointers now use the unified environment/user guide.
+
+The local V4 PDF was read and remains unchanged/ignored. It supersedes V3.1 planning.
+Next target is **100 training /20 validation /20 test**,using the existing reviewer,
+2B student and larger local SFT. The140-example dataset was not prepared/imported.
+V4's proposed epoch/checkpoint schedule needs implementation/verification before L1;
+the current trainer is update-based. Larger-model training and RunPod are deferred.
+
+Hero selection inspected real Harvard Forest, Sperry Glacier and Eiffel Tower UI
+comparisons. Harvard2024 March→June was chosen for a coherent viewpoint and visible
+bare-to-green foliage. Saved caption and AI caveat are unaltered. Main photos and
+September/December thumbnails come from the actual four-photo group. Official
+PhenoCam policy was checked directly: CC BY4.0 permits attributed redistribution,
+independent of local training authorization. docs/showcase.md records credits, source
+URLs, image identities/checksums and capture method. No candidate screenshots remain.
+
+| Intentional asset | Dimensions | Bytes |
+| --- | --- | ---: |
+| docs/assets/time-machine.gif | 880×971;8.76s;20 encoded frames (25 captures coalesced) | 1560173 |
+| docs/assets/time-machine.png | 1024×700 | 490825 |
+| docs/assets/inference-comparison.svg | vector viewBox864×266.4 | 59982 |
+| docs/assets/inference-paired.svg | vector viewBox648×288 | 108980 |
+
+The GIF is real slider/playback capture, cropped/downsampled/palette-compressed with
+Pillow; no fabricated UI or photograph. Text remains readable at native README width;
+the static frame is available for zooming/accessibility. Plot SVGs embed glyph paths
+for portable typography and are generated from actual matched aggregates/rows.
+
+### Verification and cleanup
+
+- Full offline regression: **150 tests passed**,2.273s; baseline144. New coverage
+  exercises current-only selection, missing ablations, chronology states, archived
+  reader isolation, deterministic benchmark nomination, invalid denominators, strict
+  matching and paired differences. Existing nonblocking asyncio ResourceWarnings remain.
+- **15 actual Chrome checks passed**: location/default selection,Schema3-only analysis,
+  thumbnails,timeline,slider,play/pause/resume,crossfade,refresh,invalid current output,
+  chronology unavailable,missing ablation and mobile navigation/overflow. Desktop1120px,
+  initial1280px,and mobile390px inspected. No model stack in the UI import boundary.
+- README/ARCHITECTURE Mermaid parsed/rendered with the already installed Gradio Mermaid
+  bundle. Markdown rendered with installed markdown-it; real GIF inspected at880px
+  and mobile358px. Both benchmark figures displayed correctly; mobile shell/player
+  and README had no horizontal page overflow. No dependency installed for verification.
+- Retrospective command rerun into temporary outputs: report and both SVG plots were
+  **byte-identical** to durable outputs. Chart values derive from the same aggregates.
+- All **759 protected-file SHA256 values unchanged**:243 collected files (including
+  all234 original photographs),449 inference files,62 training files,3 frozen Python
+  files,environment-local.yml and V4 PDF. Current T0 exports are1/1/1 and match the
+  official run snapshot byte-for-byte. No raw result or training artifact was relocated.
+- Baseline inventory digest (sorted compact JSON):
+  `c6db90b7aabf72de4600e4c9b72a70443ed3532fc97f4228558b8b30643731b6`.
+  Durable local verification and inventory: `data/benchmarks/episode017_verification.json`.
+- Relative links/assets/anchors checked; all documented CLI interfaces inspected/help
+  checked without expensive execution. Campaign help requires `--campaign NAME --help`;
+  `--plan-only` can create a frozen journal and is correctly documented as a write.
+- Git exclusions verified for PROJECT,V4PDF,data,approvals,adapters and run artifacts;
+  no such files are tracked. `git diff --check` passes. Final diff reviewed.
+- Temporary Chrome profile,capture frames,preview server,UI server,investigation scripts,
+  rights-page cache,Swift/Matplotlib caches and reproduction outputs removed at handoff.
+  Only reusable implementation/tests/docs,intentional assets and ignored durable
+  benchmark/verification evidence remain. Work stays uncommitted on dev for review.
+
+Independent UI verification:
+
+```sh
+conda activate vlm-time-machine
+python scripts/app.py
+# In another terminal, current structural coverage:
+python scripts/app.py --coverage
+```
+
+Open http://127.0.0.1:7860,select Harvard Forest,then Compare or Play. Advanced can
+select the2024 four-photo group used for the hero. Amherst includes invalid-current
+pairs; Grinnell includes unresolved chronology; Context only on the2024 Harvard group
+shows missing current analysis without historical fallback. All photographs remain.

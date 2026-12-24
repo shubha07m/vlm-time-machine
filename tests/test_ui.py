@@ -11,7 +11,7 @@ from contextlib import redirect_stdout
 from pathlib import Path
 
 from scripts import app, collect_data as c, vlm_harness as h
-from scripts import temporal_profile as tp, result_reader as historical
+from scripts import temporal_profile as tp, research_results as historical
 from scripts.migrate_collection import migrate
 from tests.test_collect_data import small_config, OfflineClient
 
@@ -30,7 +30,7 @@ class UITests(unittest.TestCase):
         self.sequence = self.manifest['sequences'][0]
         (self.root / 'inference').mkdir()
 
-    def result(self, mode='on', status='good'):
+    def legacy_result(self, mode='on', status='good'):
         ids = [r['id'] for r in self.rows[:2]]
         output = dict(schema_version=1, image_ids=['I01', 'I02'], persistent_elements=[], changes=[],
             uncertainties=[dict(image_ids=['I01', 'I02'], description='Fixture uncertainty')],
@@ -51,8 +51,8 @@ class UITests(unittest.TestCase):
         catalog = app.read_catalog(self.root)
         return app.make_payload(self.root, catalog, self.sequence['id'], mode)
 
-    def temporal_result(self, profile='on', count=2):
-        result = self.result()
+    def legacy_temporal_result(self, profile='on', count=2):
+        result = self.legacy_result()
         rows = self.rows[:count]
         ids = [r['id'] for r in rows]; aliases = h.image_aliases(count)
         output = copy.deepcopy(result['parsed_output'])
@@ -70,6 +70,35 @@ class UITests(unittest.TestCase):
                                    [dict(metadata=r) for r in rows]))
         c.atomic_json(self.root/'inference'/('v3-'+profile+'.json'),result)
         return result
+
+    def result(self, mode='on', status='good', profile=None, count=2, filename=None):
+        from tests.test_schema3 import answer
+        profile = profile or ('on' if mode == 'on' else 'off')
+        rows = self.rows[:count]; ids = [r['id'] for r in rows]
+        output = answer(count)
+        for t in output['transitions']:
+            t.update(caption='Exact saved ' + mode + ' caption', suitability=status)
+            if status != 'good': t['limitation_tags'] = ['viewpoint_shift']
+            if status == 'unsuitable':
+                t.update(change_present='indeterminate', change_types=[], persistent_elements=[])
+        mapping = dict(zip(h.image_aliases(count), ids)); raw = json.dumps(output)
+        parsed = h.parse_response(raw, mapping)
+        self.assertTrue(parsed['valid'], parsed['errors'])
+        result = dict(status='valid', validation=dict(valid=True), result_schema_version=4,
+            generated_output_schema_version=3, harness=h.identity(), response_origin='vlm',
+            metadata_mode=mode, temporal_profile_mode=profile, alias_map=mapping,
+            image_ids=ids, observations=rows, sequence=self.sequence,
+            manifest=dict(path='collected/manifest.json', sha256=c.digest(self.path.read_bytes())),
+            raw_response=raw, parsed_output=parsed['parsed_output'], output=parsed['output'],
+            model=dict(id='synthetic'), created_at='2026-01-01T00:00:00Z',
+            effective_config=dict(metadata=mode, harness=h.VERSION, temporal_profile=profile),
+            **tp.temporal_metadata(dict(observations=[dict(metadata=r) for r in self.rows]),
+                                   [dict(metadata=r) for r in rows]))
+        c.atomic_json(self.root/'inference'/(filename or mode+'.json'), result)
+        return result
+
+    def temporal_result(self, profile='on', count=2):
+        return self.result(profile=profile, count=count, filename='v3-'+profile+'.json')
 
     def test_unique_known_physical_places_keep_every_sequence(self):
         duplicate=copy.deepcopy(self.sequence);duplicate['id']='alternate-membership'
@@ -101,21 +130,21 @@ class UITests(unittest.TestCase):
         c.atomic_json(self.path,self.manifest)
         self.assertEqual(len(app.read_catalog(self.root)['locations']),2)
 
-    def test_v3_variants_scope_and_legacy_results(self):
+    def test_schema3_variants_and_pair_scoped_interpretation(self):
         self.temporal_result('on',count=3)
         self.temporal_result('off',count=2)
         catalog=app.read_catalog(self.root)
         a=app.make_payload(self.root,catalog,self.sequence['id'],profile='on')
         b=app.make_payload(self.root,catalog,self.sequence['id'],profile='off')
-        self.assertEqual(a['pairs']['0:1']['interpretation']['image_ids'],[r['id'] for r in self.rows])
+        self.assertEqual(a['pairs']['0:1']['interpretation']['image_ids'],[r['id'] for r in self.rows[:2]])
         self.assertEqual(b['pairs']['0:1']['interpretation']['image_ids'],[r['id'] for r in self.rows[:2]])
         self.assertEqual(a['sequence_profile']['observation_count'],3)
         self.assertEqual(a['comparison_profiles']['0:1']['observation_count'],2)
-        # A valid wider interpretation must not turn into a conclusion about a smaller sequence.
+        # Schema 3 interpretation belongs to its exact pair, even in a shorter display sequence.
         short=copy.deepcopy(self.sequence);short['id']='short';short['image_ids']=short['image_ids'][:2]
         self.manifest['sequences'].append(short);c.atomic_json(self.path,self.manifest)
         short_payload=app.make_payload(self.root,app.read_catalog(self.root),'short',profile='on')
-        self.assertIsNone(short_payload['pairs']['0:1']['interpretation'])
+        self.assertIsNotNone(short_payload['pairs']['0:1']['interpretation'])
         self.assertTrue(short_payload['pairs']['0:1']['caption'])
 
     def test_bad_temporal_provenance_hidden_and_details_collapsed(self):
@@ -188,7 +217,7 @@ class UITests(unittest.TestCase):
         updated=app.read_catalog(self.root,before)
         self.assertEqual(len(updated['sequences']),len(before['sequences'])+1)
 
-    def test_historical_results_and_data_root_relocation(self):
+    def test_current_results_and_data_root_relocation(self):
         self.manifest.pop('storage_version')
         c.atomic_json(self.path,self.manifest)
         self.result()
@@ -307,7 +336,7 @@ class UITests(unittest.TestCase):
         self.assertEqual(place['coverage']['on:on']['total'],3)
         self.assertLess(place['coverage']['on:on']['valid'],2)
         payload=app.make_payload(self.root,catalog,place['journey_id'],profile='on')
-        self.assertTrue(all(r['interpretation'] is None for r in payload['pairs'].values()))
+        self.assertTrue(all(len(r['window_image_ids']) == 2 for r in payload['pairs'].values()))
         self.assertEqual(app.coverage_report(catalog)[0]['photographs'],4)
 
     def test_verified_duplicate_conflicting_dates_remain_explicit(self):
@@ -326,39 +355,46 @@ class UITests(unittest.TestCase):
             self.assertFalse(catalog['results'])
 
     def test_data_boundary_imports_no_model_stack(self):
-        code="from scripts import app; import sys; assert not {'torch','transformers','scripts.infer','scripts.vlm_adapter'} & sys.modules.keys()"
+        code="from scripts import app; import sys; assert not {'torch','transformers','scripts.infer','scripts.vlm_adapter','scripts.research_results'} & sys.modules.keys()"
         subprocess.run([sys.executable,'-c',code],check=True,capture_output=True)
 
-    def test_current_transitions_historical_coverage_and_invalid_fallback(self):
-        from tests.test_schema3 import answer
-        old=self.temporal_result()
-        ids=old['image_ids'];mapping=old['alias_map']
-        output=answer();raw=json.dumps(output);parsed=h.parse_response(raw,mapping)
-        current=dict(old,result_schema_version=4,generated_output_schema_version=3,harness=h.identity(),
-                     raw_response=raw,parsed_output=parsed['parsed_output'],output=parsed['output'],
-                     effective_config=dict(metadata='on',harness='temporal-v4',temporal_profile='on'),
-                     response_origin='vlm')
-        path=self.root/'inference/current.json';c.atomic_json(path,current)
-        catalog=app.read_catalog(self.root)
-        report=app.coverage_report(catalog)[0]
-        self.assertEqual(report['historical_coverage']['on:on']['valid'],1)
-        self.assertEqual(report['schema3_coverage']['on:on']['valid'],1)
-        self.assertEqual(report['coverage']['on:on']['valid'],1)
-        payload=app.make_payload(self.root,catalog,self.sequence['id'],profile='on')
-        item=payload['pairs']['0:1']
-        self.assertEqual(item['caption'],output['transitions'][0]['caption'])
-        self.assertEqual(item['generated_schema'],3)
-        self.assertEqual(item['interpretation']['image_ids'],ids)
-        self.assertNotIn('transformation_type',item['interpretation'])
-        self.assertEqual(item['evidence'][0]['image_id'],ids[0])
-        current.update(status='invalid',validation=dict(valid=False),raw_response='{')
-        c.atomic_json(path,current)
-        catalog=app.read_catalog(self.root);report=app.coverage_report(catalog)[0]
-        self.assertEqual(report['coverage']['on:on']['valid'],1)
-        self.assertEqual(report['schema3_coverage']['on:on']['invalid'],1)
-        self.assertEqual(next(iter(catalog['results'].values()))['generated_schema'],1)  # Other condition remains visible.
-        selected=catalog['results']['|'.join(ids+['on','on'])]
-        self.assertEqual(selected['generated_schema'],2)
+    def test_historical_results_never_fill_missing_or_invalid_current_results(self):
+        old = self.legacy_temporal_result()
+        self.assertTrue(historical.read_output(old))
+        catalog = app.read_catalog(self.root)
+        self.assertFalse(catalog['results'])
+        self.assertEqual(catalog['locations'][0]['coverage']['on:on']['missing'], 2)
+        current = self.result(filename='current.json')
+        catalog = app.read_catalog(self.root)
+        report = app.coverage_report(catalog)[0]
+        self.assertNotIn('historical_coverage', report)
+        self.assertEqual(report['coverage']['on:on']['valid'], 1)
+        self.assertEqual(next(iter(catalog['results'].values()))['generated_schema'], 3)
+        current.update(status='invalid', validation=dict(valid=False), raw_response='{')
+        c.atomic_json(self.root/'inference/current.json', current)
+        catalog = app.read_catalog(self.root)
+        self.assertFalse(catalog['results'])
+        self.assertEqual(catalog['locations'][0]['coverage']['on:on']['invalid'], 1)
+        payload = self.payload()
+        self.assertTrue(all(f['image'] for f in payload['frames']))
+        self.assertEqual(payload['analysis_states']['0:1'], 'invalid')
+        self.assertEqual(payload['analysis_states']['1:2'], 'missing')
+        with self.assertRaises(ValueError): app.read_output(old)
+
+    def test_missing_default_context_does_not_select_an_ablation(self):
+        self.result(profile='off')
+        self.assertFalse(self.payload()['pairs'])
+        catalog = app.read_catalog(self.root)
+        self.assertIn('0:1', app.make_payload(self.root, catalog, self.sequence['id'], profile='off')['pairs'])
+
+    def test_chronology_unavailable_is_distinct_from_missing_and_invalid(self):
+        self.rows[1]['capture'] = copy.deepcopy(self.rows[0]['capture'])
+        c.atomic_json(self.path, self.manifest)
+        catalog = app.read_catalog(self.root)
+        p = app.make_payload(self.root, catalog, self.sequence['id'])
+        self.assertEqual(p['analysis_states']['0:1'], 'chronology')
+        self.assertEqual(p['coverage']['chronology_unresolved'], 1)
+        self.assertEqual(p['coverage']['missing'], 1)
 
 
 if __name__=='__main__':

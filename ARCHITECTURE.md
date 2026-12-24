@@ -20,13 +20,13 @@ flowchart TD
   R --> U[Read-only interactive UI]
   J --> U
   OLD[Historical immutable Schema 1/2 results] --> HR[Read-only historical reader]
-  HR --> U
+  HR --> B[Retrospective benchmark only]
   J --> REVIEW[Local human review and scoped data-use authorization]
   REVIEW --> S[Implemented: exact-prompt SFT converter]
   S --> DATASET[Atomically published train / validation / test JSONL]
   DATASET --> T[Explicit PyTorch and PEFT multimodal LoRA]
   T --> Q[Fresh adapter reload and reusable basic evaluation]
-  Q -. planned .-> D[RunPod CUDA and production deployment; Actions/vLLM later]
+  Q -. next .-> D[Planned: 100 / 20 / 20 approved examples and larger local 2B SFT]
 ```
 
 ## Actual files and responsibilities
@@ -45,7 +45,9 @@ scripts/
   vlm_adapter.py                # Existing Qwen3-VL processor/tensor/generation mechanics
   infer.py                      # Config, window preparation, frame checks, result storage
   infer_campaign.py             # Versioned, bounded, resumable adjacent-pair attempts
-  result_reader.py              # Read-only historical validation and common display projection
+  result_reader.py              # Active Schema 3 validation and pair display projection
+  research_results.py           # Isolated archived Schema 1/2 validation
+  inference_benchmark.py         # Ledger-based retrospective comparison; no model calls
   convert_sft.py                # Approved exact-prompt train/validation/test exports
   review_sft.py                 # Local review UI, candidate preparation and atomic export snapshots
   app.py                       # Physical-location inventory, coverage and Gradio shell
@@ -54,7 +56,7 @@ scripts/
   train_sft.py                  # Explicit CE/backward/AdamW, integrity and fresh reload
   evaluate.py                   # Raw predictions, deterministic metrics and unscored human fields
 tests/                          # Offline collection, schema, routing, campaign, UI and SFT tests
-docs/training_contract.md       # Amendment; frozen V3.1 PDF is not rewritten
+docs/training_contract.md       # Active supervision contract; V4 governs current planning
 environment-local.yml           # Standard unified local dependency pins
 ```
 
@@ -199,32 +201,44 @@ ordering, prefers existing original windows and records derived physical scopes 
 needed. It reuses valid current-contract A results only. `execute` loads once, journals
 before calls and never repeats terminal attempts or uncertain interrupted calls.
 Campaign version2 binds config, active contract, implementation and exact manifest bytes.
-Older campaigns are refused before their lock/journal is opened. No historical bulk
-regeneration was performed during migration.
+Older campaigns are refused before their lock/journal is opened. The subsequent Schema 3 collection
+campaign completed; this episode reads its saved artifacts only.
 
-`result_reader.read_output` validates saved current records or historical schema1/2
-structure and reference mapping; historical envelope3 uses preserved calendar provenance.
-Historical prompt reconstruction/generation is unsupported. `display_transitions` projects
-each format to one UI representation without creating new supervision or relabeling an
-old result as Schema3. This lightweight compatibility layer feeds one common UI
-representation while leaving one authoritative active inference harness. A contract
-change therefore does not require historical regeneration. Historical analyses remain
-useful for visualization but are not directly eligible as new-contract SFT targets.
-Overall A-condition coverage remains 143/209; Schema 3 coverage is separately 3/209.
+`result_reader.read_output` accepts only Schema 3 and checks saved structure, alias
+mapping, canonical output and envelope provenance. `display_transitions` is one
+pair-scoped projection. Archived Schema 1/2 parsing lives in `research_results.py`,
+imported by the retrospective benchmark, never the active UI. No historical prompt
+reconstruction or parallel product implementation exists.
 
-`app.read_catalog` retains separate historical and Schema3 result indexes and chooses
-valid current analysis before historical analysis for the same pair/condition.
-`coverage_report` reports overall, historical and Schema3 exact-adjacent coverage.
-`add_journeys`/`timeline_order` preserve all physical-location observations, verified
-identity deduplication and chronology ambiguity. `make_payload` loads actual images,
-joins exact endpoints and scopes new interpretation to its pair; old window interpretation
-is shown only when its complete window occurs in the selected journey.
+`app.read_catalog` builds one current-result index. For each exact ordered pair and
+metadata/profile condition, the latest valid `(created_at, filename)` wins. Invalid
+current files are indexed separately; valid historical records never substitute for
+them. `schema3_results` is an alias of that same dictionary for the existing campaign
+planner interface. The active default is always metadata ON / profile ON; ablations
+are explicit selections, not automatic coverage-based switches.
 
-`ui_viewer.html` maps captions to playback, suitability/limits to conservative comparison,
-and evidence/persistent elements/change types/interpretation/uncertainty to details.
-Historical schema identity remains visible. The accepted style, thumbnails, timeline,
-play/pause, suitable crossfades, optional slider and refresh remain. UI imports no model
-stack and writes no data. Frame spacing is ordinal, not elapsed-time animation.
+`coverage_report` returns disjoint current states: **190 valid, 11 invalid, 0 missing,
+8 chronology-unresolved**, totaling 209 adjacent transitions. Validity is not visual
+truth. `unavailable_state` checks exact endpoints, then current failures, then unknown,
+overlapping/reversed or conflicting capture records. `add_journeys` retains every
+physical-location observation except verified byte duplicates. `make_payload` loads
+photos and exact-pair explanations; an intervening photo does not broaden an analysis.
+
+`ui_viewer.html` maps captions to playback, suitability to conservative comparison,
+and evidence/change types/interpretation/uncertainty to details. Invalid, missing and
+chronology-unresolved analyses leave original photographs visible. Thumbnails, timeline,
+play/pause/resume, suitable crossfades, slider and refresh run without a model. Frame
+spacing is ordinal; a crossfade is a display effect, not captured motion.
+
+### Retrospective evidence boundary
+
+`inference_benchmark.py` nominates attempts from the two immutable campaign ledgers,
+verifies recorded result hashes and actual image integrity, and requires matching
+model/revision, adapter, context, processing, runtime and generation provenance.
+It includes invalid outputs, reports exclusions and separates 201 nominated pairs
+from 185 newly attempted in both campaigns. It calls existing validators, never a VLM.
+See [benchmark methods and results](docs/inference_benchmark.md); original artifacts
+stay in their historical locations. Outputs under `data/benchmarks/` are Git-ignored.
 
 ## SFT preparation and training
 
@@ -304,7 +318,8 @@ Larger benchmarks, teacher scaling, CUDA, deployment, Actions and vLLM remain fu
 ## Verified milestone boundary
 
 The user personally tested and accepted the visualization UI and frozen Schema 3 contract.
-Episode016 regression passes all 144 tests. Official run
+Episode016 passed 144 regression tests; Episode017 adds active-selection
+and benchmark coverage. Official run
 `20261224T003420.732021Z-3fc0a96d` completed five MPS FP32 updates on the approved
 1/1/1 split. Real assistant-only masks, finite gradients, changed LoRA factors, all
 625 frozen parameter checksums, adapter save/fresh reload, validation and both test
@@ -313,7 +328,8 @@ generation paths pass. Train/validation CE fell from 1.213842/1.534819 to
 of the reviewed weather/lighting change. This demonstrates mechanics and improved
 structural compliance on one example, with no generalization evidence.
 
-The next milestone is 100 approved training, 20 validation and 30 test examples with
-physical-location-disjoint partitions, followed by larger local SFT. Preparation and
-that larger experiment remain future work; the T0 artifacts and approved data are
+The next milestone is 100 approved training, 20 validation and 20 test examples with
+physical-location-disjoint partitions, followed by larger local SFT. Training Plan V4
+governs current planning. Preparation and
+that larger 2B experiment remain future work; the T0 artifacts and approved data are
 preserved. Closure inspects saved evidence without rerunning training or inference.

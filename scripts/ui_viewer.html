@@ -73,7 +73,7 @@ let hold=data.seconds*1000,fade=data.fade*1000;
 text($('place'),data.name);text($('range'),`${frames[0].date} — ${frames[n-1].date} · ${data.sequence_summary||n+' photographs'}`);
 const profile=data.sequence_profile;
 const coverage=data.coverage;
-text($('coverage'),coverage?`Saved analysis: ${coverage.valid}/${coverage.total} adjacent transitions · ${coverage.status} · ${coverage.schema3_valid||0} Schema 3. Structural validity is not factual verification.`:'');
+text($('coverage'),coverage?`Schema 3 analysis: ${coverage.valid}/${coverage.total} adjacent transitions · ${coverage.invalid} invalid · ${coverage.missing} missing · ${coverage.chronology_unresolved} chronology unresolved. Structural validity is not factual verification.`:'');
 text($('demo-note'),data.demo_limitations?`Demo limitations: ${data.demo_limitations}`:'');
 text($('temporal-detail'),profile?`Sequence sampling: ${profile.sampling_regularity}. Median interval: ${profile.median_gap_days??'unavailable'} calendar days. Missing dates: ${profile.missing_date_count}; partial dates: ${profile.partial_date_count}.`:'Capture timing unavailable.');
 for(const issue of profile?.date_issues||[])add($('date-issues'),'p',issue.reason,'footnote');
@@ -127,12 +127,15 @@ function analysis(show=true){
  text($('review'),result?'AI-generated explanation · not human-verified':'');
  text($('caption-label'),result?'Saved AI caption · not human-verified':'');
  text($('caption'),result?result.caption:show?'Analysis not yet available':'Press Play to follow the photographs through time.');
- if(show&&!result&&data.invalid_pairs?.[`${a}:${b}`]?.length)text($('reason'),'Saved analysis failed validation. The original photographs remain available.');
+ if(show&&!result){
+  const state=data.analysis_states?.[`${a}:${b}`];
+  if(state==='invalid')text($('reason'),'Saved Schema 3 analysis failed validation. The original photographs remain available.');
+  if(state==='chronology')text($('reason'),'Capture order is unresolved. These photographs are shown in display order, without a temporal analysis.');
+ }
  const interpretation=result?.interpretation;
  $('interpretation').classList.toggle('hidden',!interpretation);
  if(interpretation){
-  const label=interpretation.transformation_type?.replaceAll('_',' ');
-  text($('interpretation-type'),label?`Historical suggested pattern: ${label}`:'Temporal interpretation');
+  text($('interpretation-type'),'Temporal interpretation');
   text($('interpretation-pattern'),interpretation.observed_pattern);
   text($('interpretation-scope'),`AI-generated · not human-verified · Based only on ${result.interpretation_scope}. This describes that window, not the whole location.`);
  }
@@ -149,7 +152,7 @@ function analysis(show=true){
   if(interpretation){const section=add($('analysis'),'section','','section');add(section,'h3','Image evidence');
    for(const evidence of interpretation.evidence){const frame=frames.find(f=>f.id===evidence.image_id);add(section,'p',`${frame?.date||'Unknown date'}: ${evidence.description}`,'evidence');}}
  }
- text($('origin'),result?`${result.model} · Context ${result.mode.toUpperCase()} · Timing ${result.profile.toUpperCase()} · ${result.harness} · Schema ${result.generated_schema}${result.generated_schema===3?'':' (historical)'} · ${result.result}`:`No saved explanation for this pair and selected context/timing option. Available: ${data.available_conditions?.join(', ')||'none'}.`);
+ text($('origin'),result?`${result.model} · Context ${result.mode.toUpperCase()} · Timing ${result.profile.toUpperCase()} · ${result.harness} · Schema ${result.generated_schema} · ${result.result}`:`No saved explanation for this pair and selected context/timing option. Available: ${data.available_conditions?.join(', ')||'none'}.`);
  $('credits').replaceChildren(credit(frames[a]),...(a!==b?[credit(frames[b])]:[]));
 }
 function dates(){

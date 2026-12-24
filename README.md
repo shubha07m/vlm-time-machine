@@ -1,262 +1,108 @@
 # VLM Time Machine
 
-**Down the Live Memory Lane** — a private temporal visual reasoning system that
-compares real photographs using their recorded dates and context. Offline VLM
-inference produces evidence-linked explanations; the UI plays stored photographs
-and captions without loading a model.
+### Down the Live Memory Lane
 
-| Intended application | Example |
-| --- | --- |
-| Seasonal garden monitoring | Compare foliage across dated photographs. |
-| Infrastructure monitoring | Describe visible construction changes across irregular observations. |
-| Historical transformation | Compare distant observations while acknowledging viewpoint and date limitations. |
+**See how real places change over time—with dated photographs and AI-generated visual explanations.**
 
-These are intended applications, not demonstrated domain-general capability. Valid
-JSON can still contain incorrect observations. The official five-update local
-multimodal LoRA T0 experiment is complete and mechanically verified.
+[Explore the app](#quick-start) · [Measured results](docs/inference_benchmark.md) · [User guide](docs/user_guide.md) · [Engineering history](PROGRESS.md)
 
-## Setup
+![Actual Harvard Forest application: chronological playback, dated photographs and before/after comparison](docs/assets/time-machine.gif)
+
+*Harvard Forest, March–June 2024. Real photographs, saved model output and actual browser interaction.*
+[Static view](docs/assets/time-machine.png) · [Image credits and capture details](docs/showcase.md)
+
+## Explore a place through time
+
+- **Follow the photographs.** Browse dated observations, thumbnails and chronological playback.
+- **Compare visible changes.** Drag between two views; inspect evidence and comparison limitations.
+- **Put changes in context.** Recorded dates and computed intervals inform the model's explanation.
+- **Play it locally.** The application reads saved analyses—ordinary playback loads no VLM.
+
+The collection spans seasonal forests, environmental observations, glaciers and landmarks.
+These are real examples, not evidence of domain-general expertise. AI explanations can be wrong;
+uncertainty and source attribution remain visible.
+
+## Measured engineering results
+
+| Evidence | Verified result | What it establishes |
+| :--- | :--- | :--- |
+| **Matched inference, 201 pairs** | Mean generation **35.65 → 16.94 s**; output **528.00 → 261.31 tokens** | 52.5% lower latency, 50.5% fewer generated tokens |
+| **Structural reliability, same 201 pairs** | **143 → 190** schema-valid responses; **58 → 11** failures | 81.0% lower failure rate; includes invalid outputs |
+| **Original matched pilot, 3 pairs** | **40.66 → 15.28 s**, **589.67 → 256.33 tokens** | Small controlled-input efficiency check |
+| **Collection-wide campaigns** | Schema 2: **129/187** valid; Schema 3: **187/198** valid | Separate operational populations; 69.0% → 94.4% validity |
+| **Current product collection** | **234 photographs · 25 places · 190/209** analyzed transitions | Schema 3 only; 11 invalid and 8 chronology-unresolved |
+| **Local multimodal LoRA T0** | **2B student · 5 MPS FP32 updates · 8,716,288 trainable parameters** | Real updates, frozen-weight integrity and fresh-process adapter reload |
+
+**[Read the reproducible inference benchmark →](docs/inference_benchmark.md)**
+
+The matched comparison uses the same recorded checkpoint, image identities/checksums,
+context and generation settings. Prompt instructions and output contract changed together.
+It is retrospective, includes reused attempts, and is not a semantic-quality evaluation.
+
+T0 improved structural compliance on its one held-out answer, but still predicted the
+wrong change type. Its 1/1/1 split establishes working training mechanics, **not generalization**.
+[Training measurements and implementation](docs/training.md).
+
+## How it works
+
+```mermaid
+flowchart TB
+  subgraph product[Explore]
+    direction LR
+    P[Photographs + capture metadata] --> T[Temporal context]
+    T --> V[Saved VLM analysis]
+    V --> U[Interactive Time Machine]
+  end
+  subgraph learning[Review and learn]
+    direction LR
+    R[Human review + approval] --> L[Multimodal LoRA SFT]
+    L --> E[Validation + evaluation]
+  end
+  product --> learning
+```
+
+The application computes calendar arithmetic; the model interprets visible evidence.
+A strict output contract links each explanation to its ordered photograph pair.
+Invalid or missing analysis leaves the photographs available, with an explicit unavailable state.
+
+## Quick start
+
+**Fresh clone:** code and documentation are included; datasets, saved analyses and model weights are not.
+From the repository root:
 
 ```sh
 conda env create -f environment-local.yml
 conda activate vlm-time-machine
 ```
 
-One local environment supports collection, inference, UI, approved SFT conversion
-and local training/evaluation. Pins include Python 3.12.12, PyTorch 2.9.1,
-Transformers 4.57.3, Pillow 12.0.0, Gradio 6.16.0, PEFT 0.18.0 and Accelerate
-1.12.0. Apple MPS FP32 LoRA forward/backward/update, adapter reload and generation
-are verified; CUDA execution remains unverified. Keep the three original Conda
-environments until their retirement is personally accepted. Future CUDA execution
-uses shared code with a separately verified CUDA environment.
-
-## Explore photographs
+**With an existing authorized collection** at `data/`:
 
 ```sh
 python scripts/app.py
 ```
 
-Open **http://127.0.0.1:7860**. Select a physical place, then Play. Each place includes
-all available active photographs, deduplicated by verified identity. Thumbnails and
-the timeline select individual photographs; **Compare** opens the optional slider.
-Advanced controls select original photograph groups or saved context/profile modes.
-Refresh rereads the collection and results without writing data or running inference.
+Open **http://127.0.0.1:7860**. Choose a place, press **Play**, or select **Compare**.
+For data elsewhere, add `--data-root /absolute/path/to/data`. An empty clone shows an empty state.
+See the [user guide](docs/user_guide.md) for collection prerequisites, installation, inference,
+review, training and troubleshooting. No model download is needed to play existing results.
 
-Good comparisons can crossfade. Limited, unsuitable or unknown comparisons use
-conservative presentation. Crossfades are display effects, not reconstructed events.
-Same-day or overlapping date precision is labeled as uncertain display order.
-Missing or invalid analysis never prevents available photographs from displaying.
-All AI claims remain visibly unverified; evidence and attribution are expandable.
+## Documentation
 
-Historical Schema 1/2 analyses remain visible. Valid Schema 3 analysis takes precedence
-for the same endpoints and input condition. Coverage distinguishes overall usable
-analysis from Schema 3 analysis; it measures structure, not factual accuracy. The accepted
-prototype currently preserves **143/209 overall** analyzed transitions, including
-**3/209 under Schema 3**, with metadata and temporal profile ON.
+| Start here | Read next |
+| :--- | :--- |
+| [User guide](docs/user_guide.md) | Setup, data paths and exact operational commands |
+| [Architecture](ARCHITECTURE.md) | Implemented modules, interfaces, contracts and data flow |
+| [Inference benchmark](docs/inference_benchmark.md) | Matched comparisons, failure cases, plots and reproduction |
+| [Local SFT](docs/training.md) | Tensors, loss masks, LoRA, T0 measurements and evaluation |
+| [Training contract](docs/training_contract.md) | Authoritative supervision and partition requirements |
+| [Progress log](PROGRESS.md) | Complete chronology, experiments, failures and decisions |
+| [Sources and provenance](docs/data_source_validation.md) | Collection research, rights and limitations |
 
-```sh
-python scripts/app.py --coverage
-python scripts/app.py --data-root /path/to/data --port 7860 --seconds 3.5 --crossfade 1
-```
+## Project status
 
-## Collect or preview
+**Implemented and verified:** local interactive exploration, Schema 3 collection-wide inference,
+standalone supervision review, explicit PyTorch/PEFT multimodal SFT and basic evaluation.
 
-```sh
-python scripts/collect_data.py --count 300
-python scripts/collect_data.py --query "Kolkata India" --count 50
-python scripts/collect_data.py --query "Park Street Kolkata Christmas" --count 20
-python scripts/collect_data.py --query "India festivals" --count 100 --preview
-```
-
-Run one collector at a time. Counts cap **new observations**; they do not guarantee
-yield. Preview makes metadata requests only. Repeat the identical command to resume
-its frozen request; completed requests are no-ops. `--new-batch` deliberately begins
-another matching request. HTTP 429 stops the affected provider; respect Retry-After.
-
-[configs/collection.json](configs/collection.json) controls sources, configured scenes,
-queries, dates, sampling and request/storage limits. General discovery balances sources
-and geographical coverage; arbitrary free-text search is not supported by every provider.
-Commons uses bounded category/search APIs, Library of Congress uses supported catalogue
-records, NPS/USGS uses Glacier repeat-photo blocks, and PhenoCam uses camera/midday
-indexes. Provider availability, rights, date and comparability filters constrain yields.
-Source/city names alone never justify a temporal pair. Site coordinates do not establish
-photograph location or overlap. New images remain on training hold.
-
-Preserve the reproducible fixed pilot:
-
-```sh
-python scripts/collect_data.py --config configs/collection_pilot.json
-```
-
-See the [collection plan](docs/data_collection_plan.md) for source limits and advanced
-controls. The earlier 300-image request was not achieved; actual history and shortfalls
-remain in PROGRESS.md.
-
-## Offline inference
-
-```sh
-# Inspect exact model-visible text and image ordering; no model load.
-python scripts/infer.py --sequence phenocam-harvard-2026 --start-index 0 \
-  --image-count 2 --metadata on --temporal-profile on --inspect-inputs
-
-# One cached-model attempt; saves the original response, including failures.
-python scripts/infer.py --sequence phenocam-harvard-2026 --start-index 0 \
-  --image-count 2 --metadata on --temporal-profile on --local-files-only
-```
-
-[configs/inference.json](configs/inference.json) selects checkpoint/revision, device,
-dtype, cache, image bounds, generation settings, input window and output directory.
-The current checkpoint is Qwen/Qwen3-VL-4B-Instruct. Use `--device`, `--dtype`,
-`--model-id`, `--revision` and `--data-root` to override compatible settings.
-CPU/MPS/CUDA selection exists; only MPS has actual model verification here.
-
-| Input condition | Flags | Model-visible context |
-| --- | --- | --- |
-| Default | `--metadata on --temporal-profile on` | Pixels, opaque aliases, order, dates/precision/qualifiers, location, adjacent elapsed days, selected-window profile. |
-| Context only | `--metadata on --temporal-profile off` | Same raw context and instructions, without the profile block. |
-| Images only | `--metadata off --temporal-profile off` | Pixels, aliases, asserted order and task contract. |
-
-Profile ON with metadata OFF is rejected. Neither mode supplies prior judgments,
-reference answers, source captions, coordinates, licensing, attribution or paths.
-Visible timestamps/signage remain in pixels. Dates are application metadata, never
-invented exact dates. Full-sequence profiles remain outside the model prompt.
-
-**temporal-v4 / generated Schema 3 / result envelope 4** is the sole active contract.
-The model returns only `transitions`: adjacent image evidence, suitability/limitations,
-persistent elements, change presence/types, temporal interpretation, uncertainty and
-caption. The application supplies versions, canonical references, profiles and runtime
-provenance. Validation enforces structure and consistency, not visual truth. A confirmed
-uniform blank frame is recorded as unusable without generation; dark informative frames
-are not rejected by brightness. Decode/integrity failures stop input loading.
-
-Three matched two-image checks with the same Qwen3-VL-4B checkpoint, local MPS hardware
-and photographs measured mean generation latency of **40.66 → 15.28 seconds (62.4%
-lower)** and approximately **590 → 256 generated tokens**. Exact token means are
-589.67 → 256.33, a **56.5% reduction** (about 56.6% using rounded counts). All three
-new responses were structurally valid. Consolidated transition objects reduce repeated
-output, simplify field semantics and leave bookkeeping to the application. This is a
-measured inference-efficiency improvement on **three samples**, not established
-reasoning-quality improvement.
-
-Historical campaigns cannot resume under the new contract. Future collection-wide
-inference requires a **new explicit name**; these commands are provided for later use:
-
-```sh
-python scripts/infer_campaign.py --campaign schema3-collection --plan-only
-# Future execution only; not part of the schema-migration episode:
-python scripts/infer_campaign.py --campaign schema3-collection
-```
-
-The same command resumes that campaign without repeating completed valid/invalid
-attempts. Interrupted calls without a saved response are not automatically retried.
-Historical coverage does not count as completed Schema 3 coverage.
-
-## Review and prepare SFT
-
-```sh
-python scripts/review_sft.py
-```
-
-Open **http://127.0.0.1:7861**. The three T0 examples have been personally approved and exported.
-Review one image pair and its proposed answer at a time. Use partition/location/status
-filters, Previous/Next, and the expandable target/evidence/provenance details. Set your
-reviewer name and intended use once. **Approve & authorize use** validates the exact
-target, images, prompt and physical partition, records your data-use authorization and
-exports through the existing SFT converter. No manifest rights or teacher response is
-rewritten. This records your authorization, not an independent legal determination.
-
-Approve advances through pending examples; Reject excludes an example; Skip leaves it
-pending. Edit Target opens the complete JSON editor; Save invalidates any prior approval.
-Keyboard shortcuts outside text fields: **A** approve, **R** reject, **S** skip, **E** edit,
-**←/→** navigate. For bulk approval, explicitly mark unchanged targets reviewed, select
-them under Bulk approval, then approve the selection. Unreviewed selections are blocked.
-
-Progress persists across restarts. Refresh revalidates approvals and removes blocked
-examples from exports. The three files below always belong to one published snapshot:
-
-```text
-data/training/review/current/
-  state.json             # Decisions, target checksums and audit history
-  split-plan.json        # Physical-location-disjoint assignments
-  reviews/               # Converter-eligible approval records
-  train.jsonl
-  validation.jsonl
-  test.jsonl
-```
-
-Counts show whether at least one example is exported in each T0 partition. The current
-exports contain one train, one validation and one test example. Approval never launches training. The `current` symlink
-switches atomically; `versions/` retains current and previous snapshots for recovery.
-Use the complete data root when relocating; image references remain data-root relative.
-
-Prepare future two-image candidates without manual approval-file editing:
-
-```sh
-python scripts/review_sft.py --import-result data/inference/RESULT.json \
-  --partition train --prepare-only
-# Optional: --target /path/to/corrected-alias-target.json
-python scripts/review_sft.py --import-jsonl /path/to/pending-schema3.jsonl --prepare-only
-```
-
-Imports are pending and idempotent. Invalid teacher responses may be corrected in the
-editor, but their original text remains unchanged. Only exact temporal-v4/Schema 3
-records are active. The earlier review materials are archived byte-for-byte under
-`data/training/t0_review/historical_schema2/`; the static Schema 3 packet remains a
-reference/import seed under `data/training/t0_review/schema3/`.
-
-`--data-root` (or `VLM_DATA_DIR`) and `--port` are configurable. This is a trusted local
-Mac/Linux application, not a shared authenticated service. Export validation establishes
-structure, provenance and approval, not factual truth. Local training follows the
-[training contract amendment](docs/training_contract.md).
-
-## Local multimodal LoRA
-
-```sh
-conda activate vlm-time-machine
-python scripts/train_sft.py --config configs/sft_debug.json
-```
-
-This launches the official T0: validate/freeze the existing approved 1/1/1 exports,
-load the pinned cached Qwen3-VL-2B student, audit assistant-only masks, measure initial
-losses and base test generation, perform exactly five train-only LoRA updates, save
-the adapter, reload it in a fresh process, then measure final losses and adapted test
-generation. Evaluation, raw predictions, provenance, metrics, report and loss plot
-go into a unique Git-ignored `data/training/runs/<UTC timestamp>-<id>/` directory.
-
-No manual dataset preparation is needed. The completed official MPS FP32 run targeted
-196 language projections and 8,716,288 trainable parameters; all original weights
-stayed unchanged and fresh-process adapter reload passed. Train/validation loss fell
-from 1.213842/1.534819 to 0.792093/1.208952. The held-out adapted answer gained strict
-Schema 3 compliance but still predicted the wrong change type. One test example cannot
-establish generalization; human semantic metrics remain unscored. The command above
-starts a new independent run; closure did not rerun training or inference.
-
-Next milestone: **100 training, 20 validation and 30 test examples**, with approved
-supervision and physical-location-disjoint partitions, followed by larger local SFT.
-This dataset and experiment are planned, not completed. See [training.md](docs/training.md)
-for the official measurements, tensor shapes, loss mechanics and evaluation commands.
-
-## Data and verification
-
-```text
-data/
-  collected/manifest.json
-  collected/images/          # Flat original files; stable canonical registry
-  inference/                 # Immutable valid, invalid and historical results
-  training/                  # Human reviews, approved exports and independent SFT runs
-```
-
-Transfer the entire data root; paths also support `VLM_DATA_DIR`. Everything under
-`data/` is Git-ignored. Images are referenced, not duplicated by SFT conversion.
-
-```sh
-python -m unittest discover -s tests -q
-```
-
-Current regression verification: **144 tests passed**. Earlier Schema 3 migration
-verification preserved **488 protected artifacts unchanged**.
-The visualization UI and frozen Schema 3 contract have been personally tested and accepted
-by the user; the three T0 targets and scoped image-use authorizations are now approved.
-
-See [ARCHITECTURE.md](ARCHITECTURE.md) for interfaces and the complete output example,
-and [PROGRESS.md](PROGRESS.md) for measured outcomes and limitations.
+**Next:** prepare **100 training / 20 validation / 20 test** approved examples with disjoint
+physical locations, then larger local SFT using the **2B student**. The expanded dataset and
+experiment are not complete. Larger-model training and RunPod are deferred.

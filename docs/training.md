@@ -277,14 +277,19 @@ figures overlap on unified memory and must not be added together.
 
 ## Next milestone
 
-Prepare **100 training, 20 validation and 30 test examples**, with personally approved
+Prepare **100 training, 20 validation and 20 test examples**, with personally approved
 targets/image-use authorization and physical-location-disjoint partitions, then run
 larger local SFT. These are planned counts, not the current dataset: T0 remains 1/1/1.
 Preserve the approved T0 records and run artifacts; freeze the expanded partition plan
 and exports before training. Use the existing review/converter, trainer and evaluator;
 the larger experiment needs its own declared configuration and starts from the base
-student, not the diagnostic T0 adapter. The frozen V3.1 PDF remains unchanged; this
-100/20/30 scope records the user's next milestone.
+student, not the diagnostic T0 adapter. Training Plan V4 supersedes V3.1 for current
+planning. Keep the 2B student primary;
+larger-model training and RunPod are deferred. Preserve Harvard/train, Acadia/validation
+and admixpasture/test assignments if reused; prefer fresh held-out test pairs and disclose
+prior T0 test exposure. V4's proposed five-epoch L1 schedule and epoch checkpoints need
+implementation/verification; the current trainer is update-based. No L1 configuration
+is claimed ready and no 140-example import has been performed.
 
 The larger dataset is not yet prepared and larger local SFT has not been run. No such
 work was performed during closure. Current T0 verifies working mechanics and one

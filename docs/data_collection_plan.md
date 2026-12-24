@@ -1,9 +1,12 @@
 # Collection plan and fixed-pilot record
 
-The Episode 007 pilot is retained for reproducibility. Episode 010 now uses one
+> Source research and historical collection design are preserved here. Current commands
+> and environment setup live in the [user guide](user_guide.md).
+
+The Episode 007 pilot is retained for reproducibility. Episode 010 introduced one
 flat image directory and one growing registry; current commands and controls are
-in [README](../README.md#collect-or-preview) and the actual workflow is in
-[ARCHITECTURE](../ARCHITECTURE.md#collection-to-inference-workflow).
+in the [user guide](user_guide.md#collect-or-preview) and the actual workflow is in
+[ARCHITECTURE](../ARCHITECTURE.md#collection-and-image-registry).
 
 ## Current interface and storage
 
@@ -15,7 +18,8 @@ python scripts/collect_data.py --query "India festivals" --count 100 --preview
 python scripts/collect_data.py --config configs/collection_pilot.json
 ```
 
-Use the CPU-only environment from environment-collection.yml. Advanced source,
+Use the unified environment from environment-local.yml. Collection itself runs on
+the CPU and does not load a model. Advanced source,
 scene/tag, date/sampling and budget settings live in configs/collection.json;
 configs/collection_pilot.json remains unchanged. --count limits new observations,
 not total dataset size. Preview requests metadata only and writes nothing. Same

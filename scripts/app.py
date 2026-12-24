@@ -62,18 +62,31 @@ def timeline_order(rows):
     return ordered, notes
 
 
-def coverage_for(rows, results, invalid_pairs, condition):
-    """Count exact directed adjacent endpoints; validity is not factual correctness."""
-    ids = [r['id'] for r in rows]
-    keys = ['|'.join((a, b, condition.replace(':', '|'))) for a, b in zip(ids, ids[1:])]
-    valid = sum(k in results for k in keys)
-    invalid = sum(k not in results and k in invalid_pairs for k in keys)
-    total = len(keys)
-    return dict(valid=valid, total=total, invalid=invalid, missing=total-valid-invalid,
-                fraction=valid/total if total else 0,
-                comparable=sum(results.get(k, {}).get('status') == 'good' for k in keys),
-                status='complete' if total and valid == total else 'partial' if valid else 'pending',
-                schema3_valid=sum(results.get(k, {}).get('generated_schema') == 3 for k in keys))
+def unavailable_state(a, b, results, invalid_pairs, condition, notes=None):
+    """Classify an exact pair without interpreting a display sort as known chronology."""
+    key = '|'.join((a['id'], b['id'], condition.replace(':', '|')))
+    if key in results: return 'valid'
+    if key in invalid_pairs: return 'invalid'
+    try:
+        if any('conflicting capture' in (notes or {}).get(r['id'], '') for r in (a, b)):
+            return 'chronology'
+        if capture_interval(b['capture'])[0] <= capture_interval(a['capture'])[1]:
+            return 'chronology'
+    except READ_ERRORS:
+        return 'chronology'
+    return 'missing'
+
+
+def coverage_for(rows, results, invalid_pairs, condition, notes=None):
+    """Count disjoint Schema 3 states; structural validity is not factual correctness."""
+    states = [unavailable_state(a, b, results, invalid_pairs, condition, notes)
+              for a, b in zip(rows, rows[1:])]
+    valid, total = states.count('valid'), len(states)
+    return dict(valid=valid, total=total, invalid=states.count('invalid'), missing=states.count('missing'),
+                chronology_unresolved=states.count('chronology'), fraction=valid/total if total else 0,
+                comparable=sum(results.get('|'.join((a['id'], b['id'], condition.replace(':', '|'))), {}).get('status') == 'good'
+                               for a, b in zip(rows, rows[1:])),
+                status='complete' if total and valid == total else 'partial' if valid else 'pending')
 
 
 def rank_locations(locations, condition='on:on'):
@@ -91,7 +104,7 @@ def rank_locations(locations, condition='on:on'):
 def location_label(place, condition):
     """Show structural coverage for the currently selected saved inference condition."""
     c = place['coverage'][condition]
-    return f"{place['name']} · {len(place['rows'])} photos · {c['valid']}/{c['total']} analyzed · {c['schema3_valid']} Schema 3 · {c['status']}"
+    return f"{place['name']} · {len(place['rows'])} photos · {c['valid']}/{c['total']} analyzed · {c['status']}"
 
 
 def add_journeys(root, manifest, sequences, locations, results, invalid_pairs):
@@ -132,7 +145,7 @@ def add_journeys(root, manifest, sequences, locations, results, invalid_pairs):
             if any(r.get('capture') != row.get('capture') for r in copies):
                 notes[row['id']] = 'Identical image bytes have conflicting capture records; displayed date is not resolved.'
         place.update(rows=ordered, chronology_notes=notes, demo_quality='unreviewed', demo_limitations='',
-                     coverage={option: coverage_for(ordered, results, invalid_pairs, option) for _, option in CONDITIONS})
+                     coverage={option: coverage_for(ordered, results, invalid_pairs, option, notes) for _, option in CONDITIONS})
         timing = profile_for(ordered, 'full_sequence')
         place['meaningful_timing'] = bool(timing and any((g['days'] or 0) > 0 for g in timing['adjacent_intervals']))
         ids = [r['id'] for r in ordered]
@@ -170,9 +183,7 @@ def coverage_report(catalog):
             image_ids=ids, coverage=place['coverage'], available_conditions=sorted(available),
             adjacent_analyzed_conditions=[k for k, v in place['coverage'].items() if v['valid']],
             chronology_ambiguities=len(place['chronology_notes']),
-            temporal_profile=profile_for(place['rows'], 'full_sequence'),
-            historical_coverage={option: coverage_for(place['rows'], catalog.get('historical_results', {}), {}, option) for _,option in CONDITIONS},
-            schema3_coverage={option: coverage_for(place['rows'], catalog.get('schema3_results', {}), catalog.get('invalid_schema3_pairs', {}), option) for _,option in CONDITIONS}))
+            temporal_profile=profile_for(place['rows'], 'full_sequence'), generated_output_schema_version=3))
     return report
 
 
@@ -235,14 +246,15 @@ def read_catalog(data_root, previous=None):
         sequences.sort(key=lambda s: (s['name'].casefold(), s['label']))
     except READ_ERRORS:
         return dict(previous or dict(sequences=[], locations=[], results={}), notice='Collection temporarily unavailable. Your last selection is retained; refresh again shortly.')
-    results, historical_results, schema3_results = {}, {}, {}
-    invalid_pairs, invalid_schema3_pairs, ignored = {}, {}, 0
+    results, invalid_pairs, ignored = {}, {}, 0
     for path in sorted((root / 'inference').glob('*.json')):
         if path.name == 'demo_report.json':
             continue
         saved = {}
         try:
             saved = json.loads(path.read_text())
+            if isinstance(saved, dict) and saved.get('generated_output_schema_version') != 3:
+                continue  # Archives are accessible only through the research reader.
             if saved.get('status') != 'valid' or saved.get('validation', {}).get('valid') is not True:
                 raise ValueError('Invalid saved result')
             if saved.get('metadata_mode') not in ('on', 'off'):
@@ -254,12 +266,11 @@ def read_catalog(data_root, previous=None):
                     model=saved.get('model', {}).get('id', saved.get('effective_config', {}).get('model_id', 'Saved model')),
                     created_at=saved.get('created_at', ''), mode=saved['metadata_mode'],
                     profile=saved.get('temporal_profile_mode', 'off'),
-                    harness=saved.get('harness', {}).get('version', 'temporal-v2'))
+                    harness=saved['harness']['version'])
                 a, b = item.pop('from_image_id'), item.pop('to_image_id')
                 key = '|'.join((a, b, item['mode'], item['profile']))
-                contract_results = schema3_results if item['generated_schema'] == 3 else historical_results
-                if key not in contract_results or (item['created_at'], item['result']) > (contract_results[key]['created_at'], contract_results[key]['result']):
-                    contract_results[key] = item
+                if key not in results or (item['created_at'], item['result']) > (results[key]['created_at'], results[key]['result']):
+                    results[key] = item
         except READ_ERRORS + (StopIteration,):
             ignored += 1
             if not isinstance(saved, dict):
@@ -267,20 +278,17 @@ def read_catalog(data_root, previous=None):
             ids = saved.get('image_ids', [])
             mode, setting = saved.get('metadata_mode'), saved.get('temporal_profile_mode', 'off')
             condition = f'{mode}:{setting}'
-            if isinstance(ids, list) and all(isinstance(i, str) and i in images for i in ids) and condition in dict((v, k) for k, v in CONDITIONS):
+            if saved.get('generated_output_schema_version') == 3 and isinstance(ids, list) and all(isinstance(i, str) and i in images for i in ids) and condition in dict((v, k) for k, v in CONDITIONS):
                 for a, b in zip(ids, ids[1:]):
                     key = '|'.join((a, b, condition.replace(':', '|')))
                     invalid_pairs.setdefault(key, []).append(path.name)
-                    if saved.get('generated_output_schema_version') == 3:
-                        invalid_schema3_pairs.setdefault(key, []).append(path.name)
-    results = dict(historical_results, **schema3_results)
     notice = f"{len(sequences)} sequences · {len(images)} photographs · Local, precomputed analysis"
     if ignored:
         notice += f' · {ignored} unavailable or invalid analysis file(s) hidden'
     journeys, locations = add_journeys(root, manifest, sequences, locations, results, invalid_pairs)
     return dict(sequences=sequences, journeys=journeys, locations=locations, manifest=manifest,
-                results=results, historical_results=historical_results, schema3_results=schema3_results,
-                invalid_pairs=invalid_pairs, invalid_schema3_pairs=invalid_schema3_pairs, notice=notice)
+                results=results, schema3_results=results,  # Same index; campaign planner compatibility.
+                invalid_pairs=invalid_pairs, notice=notice)
 
 
 def image_uri(image):
@@ -298,6 +306,7 @@ def make_payload(data_root, catalog, sequence_id, mode='on', seconds=3.5, fade=1
     if not sequence:
         return dict(error='No photographs available yet. Refresh after collection saves a sequence.')
     root = Path(data_root).expanduser().resolve()
+    profile = profile if profile is not None else ('on' if mode == 'on' else 'off')
     loaded = {}
     try:
         if sequence_id.startswith('place:'):
@@ -338,15 +347,15 @@ def make_payload(data_root, catalog, sequence_id, mode='on', seconds=3.5, fade=1
                     result = catalog['results'].get('|'.join((a['id'], b['id'], option, setting)))
                     if result:
                         available_modes.add(option); conditions.add(option + ':' + setting)
-                        if option == mode and (profile is None or profile == setting):
+                        if option == mode and profile == setting:
                             result = dict(result)
                             result['collection_rejected'] = any(
                                 (s['sequence'].get('review_status') == 'rejected' or s['sequence'].get('alignment') == 'unsuitable')
                                 and (a['id'], b['id']) in list(zip(s['sequence']['image_ids'], s['sequence']['image_ids'][1:]))
                                 for s in catalog['sequences'])
                             window = result['window_image_ids']
-                            contiguous = any(frame_ids[k:k+len(window)] == window for k in range(len(frame_ids)))
-                            if not contiguous:
+                            endpoints_available = all(image_id in frame_ids for image_id in window)
+                            if not endpoints_available:
                                 result['interpretation'] = None
                             else:
                                 dates = [frames[frame_ids.index(image_id)]['date'] for image_id in window]
@@ -360,9 +369,10 @@ def make_payload(data_root, catalog, sequence_id, mode='on', seconds=3.5, fade=1
         profile_mode=profile, sequence_profile=profile_for(sequence['rows'], 'full_sequence'),
         sequence_summary=profile_summary(profile_for(sequence['rows'], 'full_sequence')),
         comparison_profiles=comparisons, seconds=seconds, fade=fade,
-        coverage=coverage_for(sequence['rows'], catalog['results'], catalog.get('invalid_pairs', {}), condition),
-        invalid_pairs={f'{i}:{i+1}': catalog.get('invalid_pairs', {}).get('|'.join((a['id'], b['id'], condition.replace(':', '|'))), [])
-                       for i, (a, b) in enumerate(zip(frames, frames[1:]))},
+        coverage=coverage_for(sequence['rows'], catalog['results'], catalog.get('invalid_pairs', {}), condition, sequence.get('chronology_notes')),
+        analysis_states={f'{i}:{j}': unavailable_state(a, b, catalog['results'], catalog.get('invalid_pairs', {}),
+                                                       condition, sequence.get('chronology_notes'))
+                         for i, a in enumerate(sequence['rows']) for j, b in enumerate(sequence['rows']) if j > i},
         demo_quality=place.get('demo_quality', 'unreviewed'), demo_limitations=place.get('demo_limitations', ''),
         review=seq.get('review_status', 'unknown'), alignment=seq.get('alignment', 'unknown'), notes=seq.get('notes', ''),
         notice=catalog['notice'])
@@ -393,9 +403,7 @@ def build_app(data_root, seconds=3.5, fade=1.0):
             choices.append((label + (f' · alternative {seen[label]}' if seen[label] > 1 else ''), s['id']))
         return choices
     def preferred_condition(catalog, selected):
-        seq = next((s for s in catalog['sequences'] + catalog.get('journeys', []) if s['id'] == selected), None)
-        rows = seq['rows'] if seq else []
-        return max((key for _, key in CONDITIONS), key=lambda k: coverage_for(rows, catalog['results'], {}, k)['valid'])
+        return 'on:on'  # Context ablations remain explicit user choices.
     def location_choices(catalog, option):
         return [(location_label(p, option), p['id']) for p in rank_locations(catalog['locations'], option)]
     first = initial['locations'][0] if initial['locations'] else None
