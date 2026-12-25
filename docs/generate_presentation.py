@@ -17,6 +17,8 @@ def read(p): return json.loads(p.read_text())
 def lines(p): return [json.loads(s) for s in p.read_text().splitlines() if s.strip()]
 def save(fig, out, name):
     fig.savefig(out / (name+'.svg'), metadata={'Date':None})
+    svg=out / (name+'.svg')
+    svg.write_text('\n'.join(line.rstrip() for line in svg.read_text().splitlines())+'\n')
     fig.savefig(out / (name+'.png'), dpi=120)
     plt.close(fig)
 def main():
@@ -67,23 +69,33 @@ def main():
     fig.text(.04,.84,'BF16 + checkpointing · 40 training / 10 validation examples · losses in evaluation mode',fontsize=11)
     save(fig,out,'training-convergence')
     keys=['base_2b','bf16_e4','teacher_4b'];names=['Base 2B','BF16 SFT · E4','Teacher 4B'];colors=['#5D6D7E','#008779','#8C5A9E']
-    fig,ax=plt.subplots(figsize=(9,3.6));fig.subplots_adjust(left=.12,right=.96,top=.76,bottom=.21)
-    for key,name,color in zip(keys,names,colors):
-        q=scores[key];x=q['efficiency']['latency_mean'];y=q['normalized']['classification']['all_attempts']['change_types']['exact_match_accuracy']*100
-        ax.scatter(x,y,s=100,color=color,zorder=3);ax.annotate(name,(x,y),xytext=(0,12),textcoords='offset points',ha='center',color=color,weight='bold')
-    ax.set(xlim=(5,21),ylim=(-8,88),yticks=[0,20,40,60,80],xlabel='Mean inference latency (seconds)',ylabel='Exact change-type agreement (%)');ax.grid(alpha=.45)
-    fig.text(.04,.92,'Same exact agreement, different latency and label F1',weight='bold',fontsize=15)
-    fig.text(.04,.84,'10 partially inspected test pairs · normalized all-attempt scoring · common BF16 inference',fontsize=11)
-    save(fig,out,'quality-latency')
-    ex=manifest['examples'][2];fig=plt.figure(figsize=(10,6.5),facecolor='#F6F4EE')
+    def prediction_bars(mobile=False):
+        fig,ax=plt.subplots(figsize=(4.3,4.6) if mobile else (9,3.9))
+        fig.subplots_adjust(left=.16 if mobile else .09,right=.98,top=.72 if mobile else .77,bottom=.22)
+        labels=['Strict schema\nvalidity','Change-presence\naccuracy','Exact change-type\nagreement']
+        for i,(key,name,color) in enumerate(zip(keys,['Base 2B','BF16 E4','Teacher 4B'],colors)):
+            q=scores[key];cl=q['normalized']['classification']['all_attempts']
+            vals=[q['strict']['schema_valid_rate']*100,cl['change_presence']['accuracy']*100,cl['change_types']['exact_match_accuracy']*100]
+            xs=[j+(i-1)*.25 for j in range(3)]
+            ax.bar(xs,vals,width=.23,color=color,label=name,zorder=3)
+            for x,y in zip(xs,vals):ax.text(x,y+2,f'{y:.0f}',ha='center',fontsize=9 if mobile else 11,color=color)
+        ax.set(xticks=range(3),xticklabels=labels,ylim=(0,104),yticks=[0,25,50,75,100],ylabel='Attempts (%)')
+        ax.tick_params(axis='x',labelsize=9 if mobile else 12,length=0)
+        ax.grid(axis='y',alpha=.4);ax.set_axisbelow(True)
+        fig.legend(*ax.get_legend_handles_labels(),frameon=False,ncol=3,fontsize=8.5 if mobile else 11,loc='lower center',bbox_to_anchor=(.5,.015),columnspacing=1 if mobile else 2)
+        fig.text(.04,.95 if mobile else .94,'Prediction performance',weight='bold',fontsize=15)
+        fig.text(.04,.89 if mobile else .86,'10 examples per model · common BF16 inference'+('\n' if mobile else ' · ')+ 'Classification: normalized, all attempts',fontsize=9 if mobile else 11,va='top')
+        save(fig,out,'prediction-performance'+('-mobile' if mobile else ''))
+    prediction_bars()
+    ex=manifest['examples'][2];fig=plt.figure(figsize=(10,7.1),facecolor='#F6F4EE')
     fig.text(.035,.95,'One glacier pair. Three saved model responses.',fontsize=18,weight='bold')
     fig.text(.035,.91,'Piegan Glacier · 14 Sep 2015 → 13 Sep 2025 · 3,652 calendar days',fontsize=12)
     for i,im in enumerate(ex['example']['images']):
-        ax=fig.add_axes([.035+i*.49,.49,.455,.38]);ax.imshow(Image.open(data/im['path']));ax.axis('off')
+        ax=fig.add_axes([.035+i*.49,.53,.455,.32]);ax.imshow(Image.open(data/im['path']));ax.axis('off')
     for i,(key,name,color) in enumerate(zip(keys,names,colors)):
         pred=read(run/'models'/key/'predictions'/(ex['id']+'.json'));t=json.loads(pred['normalized_prediction'])['transitions'][0];x=.035+i*.325
-        fig.text(x,.46,name,color=color,fontsize=14,weight='bold')
-        fig.text(x,.422,'Strict / normalized: '+('valid / valid' if pred['strict']['schema_valid'] else 'invalid / invalid'),fontsize=10)
+        fig.text(x,.47,name,color=color,fontsize=14,weight='bold')
+        fig.text(x,.43,'Strict / normalized: '+('valid / valid' if pred['strict']['schema_valid'] else 'invalid / invalid'),fontsize=10)
         fig.text(x,.38,'Caption excerpt (verbatim):',fontsize=10,color='#526573')
         fig.text(x,.345,'\n'.join(textwrap.wrap('“'+t['caption']+'”',35)),fontsize=11,va='top',linespacing=1.4)
         fig.text(x,.19,'Types: '+', '.join(t['change_types']),fontsize=8.8)
@@ -112,21 +124,14 @@ def main():
     fig.text(.04,.94,'Validation selects epoch 4',weight='bold',fontsize=14)
     fig.text(.04,.87,'BF16 + checkpointing · 40 / 10 split\nEpoch 5 remains the primary endpoint\nAll losses measured in evaluation mode',fontsize=10,va='top')
     save(fig,out,'training-convergence-mobile')
-    fig,ax=plt.subplots(figsize=(4.3,4.4));fig.subplots_adjust(left=.19,right=.96,top=.73,bottom=.20)
-    for key,name,color in zip(keys,['Base 2B','BF16 E4','Teacher 4B'],colors):
-        q=scores[key];x=q['efficiency']['latency_mean'];y=q['normalized']['classification']['all_attempts']['change_types']['exact_match_accuracy']*100
-        ax.scatter(x,y,s=75,color=color);ax.annotate(name,(x,y),xytext=(0,12),textcoords='offset points',ha='center',fontsize=10,color=color,weight='bold')
-    ax.set(xlim=(5,21),ylim=(-8,90),yticks=[0,20,40,60,80],xlabel='Mean inference latency (s)',ylabel='Exact type agreement (%)');ax.grid(alpha=.4)
-    fig.text(.04,.94,'Quality and inference latency',weight='bold',fontsize=14)
-    fig.text(.04,.87,'10 partially inspected test pairs\nNormalized all-attempt classification\nCommon BF16 inference',fontsize=10,va='top')
-    save(fig,out,'quality-latency-mobile')
-    fig=plt.figure(figsize=(4.3,8.8),facecolor='#F6F4EE')
+    prediction_bars(mobile=True)
+    fig=plt.figure(figsize=(4.3,9.5),facecolor='#F6F4EE')
     fig.text(.045,.96,'One pair. Three saved responses.',weight='bold',fontsize=13)
     fig.text(.045,.925,'Piegan Glacier · 3,652 calendar days\n2015-09-14 → 2025-09-13',fontsize=11,va='top')
     for i,im in enumerate(ex['example']['images']):
-        ax=fig.add_axes([.04+i*.48,.735,.44,.16]);ax.imshow(Image.open(data/im['path']));ax.axis('off')
+        ax=fig.add_axes([.04+i*.48,.755,.44,.14]);ax.imshow(Image.open(data/im['path']));ax.axis('off')
     for i,(key,name,color) in enumerate(zip(keys,names,colors)):
-        pred=read(run/'models'/key/'predictions'/(ex['id']+'.json'));t=json.loads(pred['normalized_prediction'])['transitions'][0];y=.72-i*.18
+        pred=read(run/'models'/key/'predictions'/(ex['id']+'.json'));t=json.loads(pred['normalized_prediction'])['transitions'][0];y=.715-i*.18
         fig.text(.045,y,name,color=color,fontsize=13,weight='bold')
         fig.text(.045,y-.027,'Strict / normalized: '+('valid / valid' if pred['strict']['schema_valid'] else 'invalid / invalid'),fontsize=10)
         fig.text(.045,y-.055,'\n'.join(textwrap.wrap('Caption excerpt: “'+t['caption']+'”',47)),fontsize=10.5,va='top',linespacing=1.35)
@@ -134,5 +139,10 @@ def main():
     fig.text(.045,.16,'One selected case, not aggregate evidence.\nAI claims are unverified; vegetation labels\nare questionable. No retreat measurement.',fontsize=10,linespacing=1.4)
     fig.text(.045,.065,'USGS McKeon / NPS Lombardi\nU.S. public domain · NPS Glacier Repeat Photos',fontsize=8.5)
     fig.savefig(out/'glacier-model-comparison-mobile.png',dpi=130);plt.close(fig)
+    # Publish only aggregate figures from the canonical completed report.
+    for name in ('structural','classification','change_types','latency','tradeoff'):
+        src=run/'reports/ee639b8f52a5b311'/(name+'.svg')
+        target=out/('benchmark-'+name.replace('_','-')+'.svg')
+        target.write_text('\n'.join(line.rstrip() for line in src.read_text().splitlines())+'\n')
     print('Verified all 60 attempts and regenerated three plots plus the caption comparison.')
 if __name__=='__main__':main()

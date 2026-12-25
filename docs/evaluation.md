@@ -200,6 +200,41 @@ Model revisions: 2B `89644892e4d85e24eaac8bacfd4f463576704203`;
 The two training run identities and validation checkpoints are recorded in
 [training.md](training.md). Historical native-FP32 training predictions remain separate.
 
+## Completed benchmark figures
+
+These public figures contain aggregate measurements from the canonical completed
+benchmark above: **60 attempts, ten per model, zero pending and zero runtime errors**.
+They do not distribute test photographs, reference labels or raw prediction files.
+Click a figure to inspect its full-size SVG.
+
+[![Six-model strict and normalized structural validity](assets/benchmark-structural.svg)](assets/benchmark-structural.svg)
+
+[![Six-model normalized all-attempt classification metrics](assets/benchmark-classification.svg)](assets/benchmark-classification.svg)
+
+Structural compliance and classification agreement measure different properties;
+neither substitutes for human assessment of visual or temporal reasoning.
+
+[![Per-class normalized F1, with reference support and undefined cells](assets/benchmark-change-types.svg)](assets/benchmark-change-types.svg)
+
+Each cell includes reference support. Water/ice and other have no reference or
+predicted positives here, so their F1 is **N/A**, not zero. Built environment has
+one reference example and zero F1 for every model; these small supports constrain
+class-level conclusions.
+
+[![Measured inference latency distribution for all ten examples per model](assets/benchmark-latency.svg)](assets/benchmark-latency.svg)
+
+[![Normalized exact change-type agreement versus mean inference latency for six models](assets/benchmark-tradeoff.svg)](assets/benchmark-tradeoff.svg)
+
+BF16 E4 and Teacher 4B both reach 60% exact change-type agreement; E4 has lower
+mean latency, while the teacher has higher micro and class-macro F1. There is no
+composite ranking or claim of general student superiority. These timing measurements
+include the documented inference scope, not model loading or decode-only timing.
+
+The aggregate figures are copied from the completed report by
+`python docs/generate_presentation.py`, which first re-scores and checks all 60 saved
+attempts. No inference is performed. The full local report remains Git-excluded;
+these linked figures are tracked public assets.
+
 ## Design references and verification
 
 The implementation follows small task/model/metric/report boundaries rather than importing

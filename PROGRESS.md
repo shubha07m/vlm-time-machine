@@ -196,7 +196,7 @@ Status: Investigation complete; recommendations ready for review.
 - Recommend PhenoCam for initial recurring collection and USGS/NPS for
   curated fallback comparisons; Commons supplements landmark coverage.
   Explicit reuse terms and demonstrated overlap outweigh broader but
-  unverified street coverage. Source selection remains open for review.
+  unverified street coverage. This was the source-selection recommendation at that time.
 - No general recurring urban source is validated. Quotas not found in
   official documentation remain unknown; no sustained collection tested.
 - Preserve capture-time provenance and uncertainty. PhenoCam filename
@@ -214,7 +214,8 @@ Status: Investigation complete; recommendations ready for review.
 ## Product Decision - Temporal Visualization
 
 Date: 2026-12-21
-Status: Design agreed; implementation pending.
+Status at this historical decision: design agreed; implementation was pending.
+The timeline implementation is documented in the later completed UI entries.
 
 - Retain Qwen3-VL as the temporal and contextual
   change-understanding engine.
@@ -598,23 +599,8 @@ image references are usable without accepting every generated claim.
 - No elastic collection, visualization, large-scale supervision, SFT, formal
   evaluation, extra model integration or agent orchestration was implemented.
 
-### Historical reproduction
-
-Fresh install and activation (already installed locally):
-
-```sh
-conda env create -f environment-inference.yml
-conda activate vlm-time-machine-inference
-python scripts/infer.py --config configs/inference.json
-python scripts/infer.py --local-files-only
-python scripts/infer.py --inspect-inputs
-python -m unittest discover -s tests -v
-```
-
-README describes CPU/CUDA wheel choices, explicit device/dtype/model overrides,
-cache/data relocation and longer windows. Preserve the entire data root and shared
-model cache when moving machines; no machine-specific paths are required in code.
-
+The historical environment specification remains in `environment-inference.yml`;
+current setup and reproduction commands are in the [user guide](docs/user_guide.md).
 
 ## Episode 009 - Configurable Context and Architectural Decision
 
@@ -816,79 +802,13 @@ partial-date and missing-location behavior is tested with synthetic fixtures, no
 extra model runs. CPU/CUDA, other dtypes/checkpoints and real longer sequences remain
 unverified. There is no blocker to the implemented metadata controls or cached MPS
 workflow; generated claims still need review. Teacher integration and formal model
-comparisons remain separate work.
-
-### Chitrarth-1: documentation-only feasibility
-
-Chitrarth-1 remains an **optional, unverified Indian-context teacher candidate**.
-The official checkpoint is named [krutrim-ai-labs/Chitrarth](https://huggingface.co/krutrim-ai-labs/Chitrarth),
-with [repository](https://github.com/ola-krutrim/Chitrarth). No assumed quality
-advantage, no installation, weight download, remote-code execution or adapter.
-
-- Accessibility: public Hugging Face metadata reports private=false, gated=false;
-  four safetensors shards total **15,601,584,144 bytes (~15.60 GB)**. Metadata revision
-  checked: 5457ead4c1c0e3ae5bca67bb5d1d114c318762af; GitHub master was
-  02424f90906af970bd9a77eadfad6b961ee79c54. Public listing was verified, not an actual
-  weight transfer. It is an approximately 8B model advertised for ten Indic languages
-  and English; that scope is a reason to investigate, not evidence for our task.
-- License: the model card points to the [Krutrim Community License v1.0](https://huggingface.co/krutrim-ai-labs/Chitrarth/blob/5457ead4c1c0e3ae5bca67bb5d1d114c318762af/LICENSE).
-  It has attribution, research/noncommercial, distribution, commercial-use and
-  derivative-model conditions; it is not an unrestricted Apache/MIT grant. Its
-  commercial-use definition references over one million monthly active users, and
-  separate clauses impose additional restrictions. Teacher-output reuse and any
-  intended deployment need rights review against the full terms, not approval
-  inferred from public weight access. No licensing clearance is claimed here.
-- Native multi-image: [official inference.py](https://github.com/ola-krutrim/Chitrarth/blob/02424f90906af970bd9a77eadfad6b961ee79c54/chitrarth/inference.py)
-  takes one image_file and inserts one image token. The lower-level
-  [multimodal implementation](https://github.com/ola-krutrim/Chitrarth/blob/02424f90906af970bd9a77eadfad6b961ee79c54/chitrarth/model/chitrarth_arch.py)
-  handles image lists/5D tensors and multiple image-token positions, but a supported
-  native multi-image inference path, correct alias association and temporal quality
-  are **not established** by a documented example or runtime test.
-- HF/PyTorch: custom ChitrarthForCausalLM and MPT code use Transformers/PyTorch;
-  they are not compatible with our Qwen adapter. The [requirements](https://github.com/ola-krutrim/Chitrarth/blob/02424f90906af970bd9a77eadfad6b961ee79c54/requirements.txt)
-  specify torch 2.5.1, transformers 4.37.0, flash_attn 2.5.8, accelerate 0.21.0,
-  bitsandbytes 0.45.1, deepspeed 0.9.5, peft 0.4.0, sentencepiece 0.1.99,
-  NumPy 1.26.0 and other packages. The README suggests Python 3.10. Current project
-  environment compatibility is unverified and those pins differ substantially.
-- Custom/remote code: the [official loader](https://github.com/ola-krutrim/Chitrarth/blob/02424f90906af970bd9a77eadfad6b961ee79c54/chitrarth/model/builder.py)
-  directly imports repository custom classes; its main Chitrarth path does not set
-  trust_remote_code. Hub config advertises custom auto_map entries, including
-  modeling_mpt.py absent from the inspected checkpoint file listing. Native
-  AutoModel loading or simply enabling trust_remote_code is therefore not verified.
-  No compatible integration adapter was implemented.
-- Storage/runtime: allow the 15.60 GB checkpoint plus the external
-  google/siglip-so400m-patch14-384 vision checkpoint loaded by the
-  [vision loader](https://github.com/ola-krutrim/Chitrarth/blob/02424f90906af970bd9a77eadfad6b961ee79c54/chitrarth/model/multimodal_encoder/siglip_encoder.py),
-  environment and caches. Sixteen-bit parameter memory alone is roughly 16 GB,
-  before vision weights, activations and KV cache. Actual peak RAM/VRAM and latency
-  are unmeasured. Official inference hardcodes .cuda()/half(); config selects flash
-  attention and a 4096-token context. CPU/MPS portability, our dependency versions
-  and fit/performance on this Mac are unverified; do not assume native compatibility.
-
-### Independent manual verification
-
-Use the existing environment/cache; no new checkpoint is needed:
-
-```sh
-conda activate vlm-time-machine-inference
-python -m unittest discover -s tests -v
-python scripts/infer.py --metadata on --inspect-inputs
-python scripts/infer.py --metadata off --inspect-inputs
-python scripts/infer.py --metadata on --local-files-only
-python scripts/infer.py --metadata off --local-files-only
-```
-
-The default sequence list selects the same first adjacent Harvard/Grinnell/Eiffel
-pairs. Add --sequence phenocam-harvard-2024 for a single pair. Reruns create new
-files; inspect status/validation, raw_response, parsed_output/output and recorded
-mode/context/provenance. The user will push the reviewed milestone commit; no merge
-is part of this closure.
+comparisons were not part of that experiment.
 
 ### Independent user verification and milestone closure
 
 The user personally inspected inputs and ran the Harvard Forest pair in both modes.
-The saved [ON result](data/inference/20261222T043618296814Z-00dcc498125b.json) and
-[OFF result](data/inference/20261222T043707046577Z-e1ae4c05a7d8.json) confirm these metrics:
+The saved ON result (`data/inference/20261222T043618296814Z-00dcc498125b.json`) and
+OFF result (`data/inference/20261222T043707046577Z-e1ae4c05a7d8.json`) confirm these metrics:
 
 | Metric | Metadata ON | Metadata OFF |
 | --- | --- | --- |
@@ -1213,7 +1133,6 @@ Canonical candidates from the live previews:
   are contextual background, never image capture evidence or a change-answer label.
 - [Wikipedia reuse policy](https://en.wikipedia.org/wiki/Wikipedia:Reusing_Wikipedia_content)
   requires text attribution/share-alike as applicable; media licenses are independent.
-  Revision-pinned article text and cited primary sources could supply later background.
   No Wikidata/Wikipedia API integration or automatic text ingestion was added here.
 - [Durga Puja in Kolkata on Commons](https://commons.wikimedia.org/wiki/Category:Durga_Puja_in_Kolkata)
   confirms cultural-image discovery leads. A city/event category is not one physical
@@ -1396,7 +1315,7 @@ then succeeded using Qwen/Qwen3-VL-4B-Instruct revision
 PyTorch 2.9.1, Transformers 4.57.3 and Pillow 12.0.0.
 
 Saved result:
-[data/inference/20261222T074523161761Z-3e1018d9d664.json](data/inference/20261222T074523161761Z-3e1018d9d664.json).
+`data/inference/20261222T074523161761Z-3e1018d9d664.json`.
 Load time **7.43 s**, inference **21.03 s**, **212 generated tokens**, no token-limit
 hit. Both image grids were [1,26,38], with pixel_values_shape [1976,1536]. JSON and
 canonical reference mapping are valid. Generated output contains zero persistent
@@ -2018,19 +1937,6 @@ camera-temperature numerals are visible in the pixels, not metadata hallucinatio
 the second frame has no visible temperature unit. Format constraints cannot establish
 factual grounding. No collection-wide factual evaluation or training approval occurred.
 
-Documentation-only feasibility: [LM Format Enforcer's Transformers callback](https://github.com/noamgat/lm-format-enforcer/blob/main/lmformatenforcer/integrations/transformers.py)
-is the minimal optional intervention to test later: preserve current image processing
-and prompts, supply an exact machine JSON schema to token filtering, keep the strict
-validator and record decoder provenance. CPU token conversion may add MPS overhead;
-exact Qwen3-VL/Transformers4.57.3/PyTorch2.9.1/MPS compatibility remains untested.
-[Outlines documents multimodal Transformers](https://dottxt-ai.github.io/outlines/main/features/models/transformers_multimodal/)
-with Qwen2.5-VL, but its wrapper/native mask backend needs additional version/device
-and prompt-parity checks for this stack. Separate MLX support does not verify PyTorch
-MPS. Neither library installed/executed; no constrained decoding implemented. Do not
-raise the token limit as a blanket fix, repair saved answers, or replace evidence
-validation/human review with a format guarantee. Further details/sources are in the
-ignored consolidated report, not a new evaluation framework.
-
 ### Verification and continuity
 
 103/103 automated tests pass. Existing real Chrome Refresh collection changed the
@@ -2128,13 +2034,8 @@ HF_HUB_OFFLINE=1 TRANSFORMERS_OFFLINE=1 python scripts/infer.py --sequence nps-p
 python scripts/app.py
 ```
 
-Retirement requires the user's later acceptance; no removal command was executed.
-Rollback is activation of the original data/inference/UI environment. After acceptance,
-activate `vlm-time-machine` and remove only the explicitly retired originals with
-`conda env remove -n vlm-time-machine-data`,
-`conda env remove -n vlm-time-machine-inference` and
-`conda env remove -n vlm-time-machine-ui`. Do not clean shared caches as part of this.
-No commit or push.
+The original environments were retained at this milestone; no environment removal
+command or shared-cache cleanup was executed.
 
 
 ## Episode 015B — Schema 3 consolidation — verified 2026-12-23
@@ -2287,7 +2188,7 @@ The internal frozen PDF is explicitly Git-ignored; photographs, results, pending
 local PROJECT.md and temporary artifacts are excluded from the commit. Documentation
 links, staged whitespace and the full staged file list are checked before committing.
 User-authorized commit on dev: `Simplify temporal VLM output contract and improve inference efficiency`.
-No push or merge; the user will push manually.
+No push or merge occurred in that closure.
 
 
 ## Episode 015C — Standalone supervision review
@@ -2927,10 +2828,8 @@ frozen pretrained/vision/merger weights; two images; existing pixel bounds; micr
 1, accumulation 4, AdamW constant 1e-4, weight decay 0.01, clip 1.0, seed 42; five epochs.
 
 Actual approved count N determines **5 × ceil(N/4) optimizer updates** and **5 × N
-microbatches**. If all 126 train candidates are approved: **160 updates / 630
-microbatches**, with 31 full groups and one two-example group per epoch. Current
-read-only preflight reports **1/1/1 approved, five updates, five microbatches**; there
-is deliberately no fixed-count threshold or wait for pending approvals. Review first.
+microbatches**. At implementation, the read-only preflight reported **1/1/1 approved,
+five updates, five microbatches**; the configuration has no fixed-count threshold.
 
 Every epoch deterministically shuffles all training examples once. Accumulation weights
 mean CE by actual supervised-token counts, including short groups; clipping/AdamW step
@@ -2975,21 +2874,6 @@ dependency change, automatic approval, commit or push occurred. The larger sched
 software-verified; its diverse-example MPS throughput/memory and learning quality are
 not yet measured. T0 remains the model-level training evidence. Human review and
 scoped image-use authorization remain necessary for all 177 new candidates.
-
-Continuation:
-
-```sh
-conda activate vlm-time-machine
-python scripts/review_sft.py
-# Review at http://127.0.0.1:7861, then inspect actual approved size:
-python scripts/train_sft.py --config configs/sft_local.json --check-data
-# Explicit training launch after review (not executed in this episode):
-python scripts/train_sft.py --config configs/sft_local.json
-```
-
-Runs create `data/training/runs/<UTC timestamp>-<id>/`. To reproduce candidate inspection
-and idempotent pending import: `python scripts/prepare_sft.py --import-pending`.
-
 
 ### Episode 018 follow-up — No change shortcut
 
@@ -3132,7 +3016,8 @@ frozen JSONL bytes into its independent timestamped run directory.
   Git exclusions and `git diff --check` pass. No inference/training/download, dependency,
   schema, reviewer, architecture, approval, commit or push changes were made.
 
-Runtime planning estimate: **20–40 minutes end-to-end**, not a measured new-run result.
+Historical pre-run estimate: **20–40 minutes end-to-end**, not a measured result. This
+estimate preceded the failed FP32 run and the measured optimization study recorded below.
 T0's 2.99 seconds per single-example update suggests roughly ten minutes for 200 training
 microbatches, and its 10–12-second generations suggest around four minutes for 20 base/
 adapted test attempts. Initial, five epoch and final loss passes total 350 evaluation
@@ -3147,7 +3032,7 @@ python scripts/train_sft.py --config configs/sft_local_40.json --check-data
 python scripts/train_sft.py --config configs/sft_local_40.json
 ```
 
-Run artifacts: `data/training/runs/<UTC timestamp>-<id>/`. There is no current data,
+Run artifacts: `data/training/runs/<UTC timestamp>-<id>/`. At this preflight there was no identified data,
 configuration or backend blocker; disk headroom and unmeasured diverse-example resource
 usage remain practical limitations. Temporary verification scripts/logs are removed.
 
@@ -3342,7 +3227,7 @@ state/background activity were not controlled and timings are not repeated trial
 
 The automatic offline report, metrics, CSV tables, failure-analysis JSON and 11 PNG/SVG
 plots are under `reports/ee639b8f52a5b311/`; `latest_report.json` selects that revision.
-The original optimization PDF is unchanged; these assets support its later targeted update.
+The original optimization PDF remained unchanged during this evaluation episode.
 The existing app now has a **Model comparison** tab consuming saved artifacts only, with
 independent model selectors, dates/pairs, raw invalid responses, reference toggle, report
 access, label blinding and separate append-only optional human review. No Torch, Transformers
@@ -3443,3 +3328,36 @@ exports 40/10/11 and 119 pending / 0 rejected. Private inventories record the ex
 no blanket byte-identity claim is made. Temporary fixtures, captures, browser profile and
 verification servers were removed. `git diff --check` passes. Nothing staged, committed,
 pushed, merged or published; work remains on dev at c17d3e5.
+
+
+## Episode 022A — Final presentation and repository audit
+
+Date: 2026-12-25. Began from clean `dev` at the pushed milestone `92f3021`, matching
+`origin/dev`. This pass changes documentation and presentation assets only.
+
+- Replaced the two-scene hero with an actual Piegan photograph-slider loop:
+  **7.00 seconds, 60 frames, 680 × 511, 734,557 bytes**. Dates and 3,652-day interval
+  remain visible; model predictions appear only in the separate qualitative figure.
+  Existing USGS/NPS source attribution and scoped redistribution rights are preserved.
+- README retains exactly three measured highlights and three quantitative figures.
+  The simple three-model chart shows strict schema validity, normalized change-presence
+  accuracy and exact change-type agreement. Desktop/mobile caption figures preserve
+  all three verbatim responses and caveats about vegetation and unsupported glacier claims.
+- Re-scored **60/60 final benchmark attempts**, ten per model, zero pending/errors.
+  BF16 E4 latency is **40.0803% lower** than Teacher 4B; diagnostic sampled live-memory
+  reduction is **85.668%**, and sustained BF16 training took **1,772.114633 seconds**.
+  Five existing aggregate-only figures now appear in the public evaluation guide.
+- Archived unabridged pre-edit documentation privately before removing prospective
+  investigations, decoding proposals and obsolete owner instructions. Completed
+  experiments, failures, numerical evidence and historical decisions remain. Authorship
+  is concise; no software license has been activated. Third-party rights are separate.
+- **203 regression tests passed in 33.743 seconds**. Actual Chrome checks covered
+  slider capture, GIF playback, saved model selection and aligned Piegan predictions.
+  The complete GitHub-compatible README was inspected at 1200- and 390-pixel widths;
+  responsive assets show every model, with no horizontal page overflow. All **115**
+  relative documentation links/assets/anchors resolve against intended tracked contents.
+- All **1,573 protected file hashes match**, including photographs, approvals, exports,
+  snapshots, adapters, predictions, implementation/configuration files, architecture
+  and the unchanged eight-page technical PDF. SVG whitespace and `git diff --check`
+  pass. Temporary captures, preview files, browser profile and verification servers were
+  removed. No model execution, dependency change, staging, commit, push or history rewrite.

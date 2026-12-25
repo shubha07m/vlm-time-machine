@@ -2,26 +2,25 @@
 
 ## Primary demonstration: Piegan Glacier
 
-`assets/glacier-demo.gif` is an **11.00-second, 1024 × 640** recording assembled from
-actual local Chrome captures. It shows the existing photograph comparison slider,
-then the application's saved **BF16 SFT — E4** and Teacher 4B comparison panels.
-The static fallback is [glacier-demo.png](assets/glacier-demo.png). No model was run,
-UI rewritten, photograph synthesized or prediction changed for the capture.
+`assets/glacier-demo.gif` is a **7.00-second, 680 × 511** continuous loop captured
+from the actual Piegan Glacier photograph slider. It contains **only the photographs,
+recorded dates, elapsed interval and existing comparison controls**. Model predictions
+appear separately in the qualitative figure below, not in the animation.
+The static fallback is [glacier-demo.png](assets/glacier-demo.png).
 
-The first five seconds use the actual `ui_viewer.html` document emitted by the running
-application for Piegan Glacier. The unchanged iframe document was opened separately
-for chrome-free capture: a 1.2-second earlier-photo hold, 2.9 seconds of incremental
-slider motion and a 0.9-second later-photo hold. The slider is a wipe between the real
-photographs, not registration or reconstructed footage. That crop excludes the ordinary
-timeline's teacher caption. A direct cut then holds the actual Model comparison panel
-for six seconds, showing the BF16 E4 student caption and the teacher caption. No teacher
-response is presented as the student response. Captures were framed on a 1024 × 640
-canvas; 31 slider states plus one comparison frame are encoded. Normal playback is
-continuous; text and photo provenance are also available in this static documentation.
+The unchanged `ui_viewer.html` document emitted by the running application was opened
+separately in local Chrome at a 680 × 900 viewport. The crop retains the full header
+and 400-pixel photograph stage, removing the caption area and unused page space.
+Thirty-one real slider states form an out-and-back loop: 1.18-second endpoint holds
+and 80-millisecond intermediate frames, **60 encoded frames** in total. The narrow
+viewport reduces empty side margins without changing UI styles. A shared 192-color
+palette with no dithering keeps the GIF compact and prevents palette flicker. Frame
+durations are presentation timing; the wipe is not reconstructed motion or image
+registration. No UI, photograph, prediction or model behavior was synthesized.
 
 Pair: **2015-09-14 → 2025-09-13**, **3,652 calendar days**, source-asserted dates.
 Example ID: `f7fdaef59c3fc8fbd9951000244c1fa781566bdf6fbabc3e67b60f693e7afb89`.
-The prediction comes from the completed benchmark
+The separate qualitative figure uses predictions from the completed benchmark
 `data/evaluation/benchmarks/20261225T201052.870986Z-97c8a670/models/bf16_e4/predictions/`;
 adapter `data/training/runs/20261225T173717.824170Z-cfb4ed85/checkpoints/epoch-004`.
 Training and common inference loading precision are **BF16**, with AMP off—not FP16.
@@ -60,7 +59,7 @@ for redistribution by this statement.
 
 ## Evidence figures and qualitative comparison
 
-`assets/training-memory.svg`, `training-convergence.svg` and `quality-latency.svg` are
+`assets/training-memory.svg`, `training-convergence.svg` and `prediction-performance.svg` are
 recomputed from saved telemetry, epoch losses and the **final completed** benchmark.
 PNG companions are supplied for document rendering. Narrow-screen variants contain
 the same measurements and verbatim excerpts in a readable stacked layout. The script re-scores all 60 predictions
@@ -79,11 +78,11 @@ not rewrite claims. This selected illustration is not a representative aggregate
 All three captions are traceable to the same benchmark example ID above. The figures
 contain no private filesystem path, raw dataset export or model weight.
 
-# Showcase provenance and credits
+## Secondary demonstration: Harvard Forest
 
 [README](../README.md) · [Static frame](assets/time-machine.png) · [Animation](assets/time-machine.gif)
 
-The hero is an actual Chrome capture of the local Gradio application, using the
+The retained secondary demonstration is an actual Chrome capture of the local Gradio application, using the
 existing `phenocam-harvard-2024` photograph group and saved Schema 3 analysis.
 The main comparison is **March 15 → June 15, 2024 (92 calendar days)**. September 15
 and December 15 appear only as real timeline thumbnails. No inference was run for
@@ -180,14 +179,17 @@ and attribution; this audit does not claim a fresh successful policy fetch.
 
 | Asset | Dimensions / format | Size |
 |---|---|---:|
-| `glacier-demo.gif` | 1024 × 640; 32 frames; 11.00 s | 4,801,490 bytes |
-| `glacier-demo.png` | 1024 × 640 | 451,784 bytes |
-| `glacier-model-comparison.png` | 1300 × 845 | 643,250 bytes |
-| `glacier-model-comparison-mobile.png` | 559 × 1144 | 255,775 bytes |
-| `training-memory.svg` | 864 × 336 CSS pixels; scalable | About 12 KiB |
-| `training-convergence.svg` | 864 × 346 CSS pixels; scalable | About 15 KiB |
-| `quality-latency.svg` | 864 × 346 CSS pixels; scalable | About 14 KiB |
+| `glacier-demo.gif` | 680 × 511; 60 frames; 7.00 s | 734,557 bytes |
+| `glacier-demo.png` | 680 × 511 | 377,652 bytes |
+| `glacier-model-comparison.png` | 1300 × 923 | 568,497 bytes |
+| `glacier-model-comparison-mobile.png` | 559 × 1235 | 256,566 bytes |
+| `training-memory.svg` | 648pt × 252pt; scalable | 11,885 bytes |
+| `training-convergence.svg` | 648pt × 259.2pt; scalable | 15,210 bytes |
+| `prediction-performance.svg` | 648pt × 280.8pt; scalable | 11,741 bytes |
+| `prediction-performance-mobile.svg` | 309.6pt × 331.2pt; scalable | 12,001 bytes |
 
-Narrow-screen plot SVGs are 413 × 422 CSS pixels; PNG companions are 1080 × 420/432
-(desktop) and 516 × 528 (narrow). These are alternate layouts of the same three plots,
-not additional experiments. The README selects the narrow layouts below 600 pixels.
+The README selects alternate layouts below 600 pixels. These contain the same three
+quantitative comparisons, not additional experiments. Desktop and mobile qualitative
+figures both show all three models and the same verbatim captions. The evaluation guide
+also publishes five aggregate-only SVGs copied from the final 60-attempt report;
+source predictions, references, adapters and the full local report remain Git-excluded.

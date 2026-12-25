@@ -6,17 +6,17 @@ VLM Time Machine analyzes how real-world scenes evolve across time by combining 
 
 [Quick start](#quick-start) · [Results](#results) · [Architecture](ARCHITECTURE.md) · [Documentation](#documentation)
 
-[![Explore Piegan Glacier in the actual application, then compare the saved BF16 E4 student prediction](docs/assets/glacier-demo.gif)](docs/assets/glacier-demo.png)
+[![Slide between actual Piegan Glacier photographs from September 2015 and September 2025, 3,652 days apart](docs/assets/glacier-demo.gif)](docs/assets/glacier-demo.png)
 
-*Piegan Glacier, 2015 → 2025. Actual photograph slider followed by saved BF16 E4 student / teacher predictions. AI-generated descriptions are unverified; vegetation labels are questionable. Photographs: USGS McKeon / NPS Lombardi, U.S. public domain. [Static view, sources and capture details](docs/showcase.md).*
+*Piegan Glacier, 2015 → 2025: the actual photograph slider, across 3,652 days. Photographs: USGS McKeon / NPS Lombardi, U.S. public domain. [Static view, sources and capture details](docs/showcase.md).*
 
 Explore chronological photographs, compare before/after views, and read explanations grounded in recorded dates. Playback and model comparison use saved results **without loading a VLM**. Environmental and glacier monitoring, seasonal vegetation assessment, urban change and longitudinal scientific observations are potential applications—not validated domain-general capabilities.
 
 ## Engineering highlights
 
-- **Multimodal post-training:** Human-reviewed temporal supervision, assistant-only loss masking and Qwen3-VL-2B LoRA adaptation: **8,716,288 trainable parameters**, verified frozen weights and fresh-process reload. Validation selected BF16 epoch 4.
-- **Memory-efficient local training:** Controlled precision/checkpointing experiments, isolated execution and resource safeguards enabled **five epochs / 50 updates on Apple M4 Max, 64 GB**. BF16 loading remained separate from AMP, which was off.
-- **Reproducible evaluation:** Configuration-driven six-model benchmarking, provenance-aware prediction caching, standard classification metrics, offline reporting and interactive comparison: **60 completed attempts, zero runtime errors**.
+- **Multimodal post-training:** A **40/10/10 location-disjoint experiment**, **8.72M trainable LoRA parameters**, assistant-only supervision and validation-based checkpoint selection. Base → BF16 E4 strict schema validity: **0% → 90%** on ten test examples.
+- **Memory-efficient local training:** **85.7% lower sampled peak live memory** in matched single-update diagnostics. BF16 + checkpointing completed **five epochs / 50 updates in 29.54 minutes** on Apple M4 Max, with isolated execution and resource safeguards; AMP stayed off.
+- **Reproducible evaluation:** **Six model/checkpoint entries, 60 completed attempts**, standard classification metrics, provenance-aware caching, automated reports and interactive comparison. BF16 E4 mean inference latency was **40.1% lower** than Teacher 4B under common settings.
 
 ## Results
 
@@ -47,8 +47,8 @@ The collection contains **234 photographs across 25 places**, with **190/209 str
 Classification uses **normalized all-attempt** scoring: normalization removes only enclosing Markdown fences and whitespace; strict scoring leaves responses unchanged.
 
 <picture>
-  <source media="(max-width: 600px)" srcset="docs/assets/quality-latency-mobile.svg">
-  <img src="docs/assets/quality-latency.svg" alt="Normalized exact change-type agreement versus measured mean inference latency">
+  <source media="(max-width: 600px)" srcset="docs/assets/prediction-performance-mobile.svg">
+  <img src="docs/assets/prediction-performance.svg" alt="Three models on ten examples each: strict schema validity, normalized change-presence accuracy and exact change-type agreement">
 </picture>
 
 The teacher retains higher micro and class-macro F1. This benchmark has **ten partially inspected, location-disjoint examples**; human semantic scoring remains incomplete. Formatting, loss and label agreement do not establish improved general visual or temporal reasoning. [Complete six-model results and metric definitions →](docs/evaluation.md)
