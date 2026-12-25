@@ -1,9 +1,9 @@
 # Data source validation
 
-**Current decision:** Episode 006 finalizes PhenoCam, USGS/NPS, Wikimedia Commons
+**Historical source selection:** Episode 006 validated PhenoCam, USGS/NPS, Wikimedia Commons
 and selected Library of Congress photographs. See [Episode 006](#episode-006--final-validation)
 and the [collection plan](data_collection_plan.md). The Episode 005 investigation
-below is preserved as historical evidence; its open-ended next step is superseded.
+below records completed tests and their limitations.
 
 ## Episode 005 — initial investigation
 
@@ -12,7 +12,7 @@ training, or collector implementation were used. Findings are from official
 documentation, public HTTP requests, and visual inspection of downloaded files.
 This is a small feasibility sample, not a coverage or model-quality benchmark.
 
-## Recommendation
+## Verified source suitability
 
 **Primary: PhenoCam**, initially one approved camera and a few daylight dates.
 Its public API, original image downloads, recent observations, fixed-site metadata,
@@ -35,11 +35,11 @@ delivery failed. Do not substitute Google-derived datasets to bypass restriction
 ## Candidate comparison
 
 “Verified” means the stated sample access and visual overlap were checked, not
-that every image, location, timestamp or future training use is cleared.
+that every image, location, timestamp or training use is cleared.
 “Partially verified” means some documentation/metadata worked but useful pairs
 were not established. “Blocked” identifies an access prerequisite or failure.
 
-| Source / status | Access, authentication and limits | Coverage, time and metadata | Storage, inference and future training |
+| Source / status | Access, authentication and limits | Coverage, time and metadata | Storage, inference and training |
 | --- | --- | --- | --- |
 | **PhenoCam — verified** | Free [REST API/schema](https://phenocam.nau.edu/api/docs/) and archive URLs; tested anonymously. Bulk-download UI may require an account. No numeric request quota found; use slow bounded requests. | Ecosystem cameras internationally, concentrated in North America. API counted 1,096 camera records, including inactive sites; only Harvard tested. That site lists 2008-04-04–2026-12-20, coordinates, UTC offset and orientation. | Current [data policy](https://phenocam.nau.edu/webcam/fairuse_statement/) explicitly covers imagery with CC BY 4.0. Suitable candidate for inference/SFT with attribution, site credits and review. |
 | **USGS/NPS repeat photos — verified** | Free anonymous published image URLs; [ScienceBase collection JSON](https://www.sciencebase.gov/catalog/item/5ff72f2ad34ea5387df03a0e?format=json) also worked. No image-download quota found. | [USGS collection](https://www.usgs.gov/centers/norock/science/repeat-photography-project) documents historical 1887–1943 and repeat 1997–2019 imagery. [NPS page](https://www.nps.gov/glac/learn/nature/glacier-repeat-photos.htm) adds pairs through 2025, dates, camera coordinates and approximate focal lengths. Glacier National Park only in this test. | Agency-authored works are U.S. public domain under [USGS](https://www.usgs.gov/information-policies-and-instructions/copyrights-and-credits) / [NPS](https://www.nps.gov/aboutus/disclaimer.htm) policies. Check each credit: third-party website content is not automatically public domain. Good training candidate for landscape change. |
@@ -49,7 +49,7 @@ were not established. “Blocked” identifies an access prerequisite or failure
 | **AMOS / generic public webcams — blocked / unsuitable without rights evidence** | [AMOS owner](https://mvrl.cse.wustl.edu/datasets/amos/) requires an access request for its approximately 55 TB archive. No request submitted. Ordinary public webcams have provider-specific access and quotas. | Repeated outdoor views are attractive, but cameras may pan, stop or overwrite frames. AMOS is an archive, not a demonstrated live collection service here. | Public visibility and research citation do not grant image rights. No adequate blanket imagery/training license established; no images downloaded. PhenoCam is the validated webcam option. |
 | **Oxford RobotCar — blocked; unsuitable as default** | [Official site](https://mrg.robots.ox.ac.uk/) announces withdrawal dated 2026-10-22. No mirror downloads attempted. | Over 100 repeated Oxford traversals over more than a year, with sensor timestamps and positioning; excellent conceptual pairing potential, now unavailable officially. | Official CC BY-NC-SA 4.0, intended for noncommercial academic use. Not a generally deployable training source. |
 | **Mapillary Street-Level Sequences (MSLS) — partially verified** | [Maintainer README](https://github.com/mapillary/mapillary_sls) links the [download portal](https://www.mapillary.com/dataset/places); HTTP 200 returned a JavaScript application shell, no usable image links in this probe. Authentication, quota and dataset terms not established. | Maintainer documents 1.6M street images and long-term place-recognition sequences. Static benchmark, not recurring coverage; no samples/pairs tested. | Verify dataset-specific agreement separately from general Mapillary imagery and repository code licenses. Deferred. |
-| **NUS Global Streetscapes — partially verified; deferred** | [Official project](https://ual.sg/project/global-streetscapes/) links Hugging Face metadata and image-subset instructions. [Official dataset card](https://huggingface.co/datasets/NUS-UAL/global-streetscapes) describes large tabular downloads. No bulk files downloaded or quota measured. | 10M images, 688 cities, Mapillary/KartaView coverage through early 2024, enriched capture/location attributes. Not a ready-made temporal-pair collection or independent live imagery source. | Project CC BY-SA 4.0; retain underlying contributor attribution and source obligations. A possible later discovery index, not a shortcut around upstream access/rights. |
+| **NUS Global Streetscapes — partially verified; not used** | [Official project](https://ual.sg/project/global-streetscapes/) links Hugging Face metadata and image-subset instructions. [Official dataset card](https://huggingface.co/datasets/NUS-UAL/global-streetscapes) describes large tabular downloads. No bulk files downloaded or quota measured. | 10M images, 688 cities, Mapillary/KartaView coverage through early 2024, enriched capture/location attributes. Not a ready-made temporal-pair collection or independent live imagery source. | Project CC BY-SA 4.0; retain underlying contributor attribution and source obligations. Not validated as a temporal-pair source; upstream access/rights still apply. |
 | **Google Street View — unsuitable** | [Static API](https://developers.google.com/maps/documentation/streetview/usage-and-billing) requires a key and production billing setup. [Global pricing](https://developers.google.com/maps/billing-and-pricing/pricing) lists 10,000 free Static Street View events/month; excess use is billable. Metadata is free. No key/billing created or imagery downloaded. | Broad street coverage; [metadata](https://developers.google.com/maps/documentation/streetview/metadata) supplies location/panorama ID and optional year/month or year. [Static request API](https://developers.google.com/maps/documentation/streetview/request-streetview) has no capture-date/history-selection parameter; consumer historical viewing is not a licensed archive-download API. | [Terms §3.2.3](https://cloud.google.com/maps-platform/terms) restrict extraction/caching and using content to train, test, validate or fine-tune AI. Reject for this stored-imagery/post-training workflow; free quota does not grant reuse rights. |
 
 KartaView documentation was readable through the indexed official pages, while
@@ -131,11 +131,11 @@ for each exposure. All pair judgments above are visual reviews, not ground truth
   Several records report GPS accuracy 9.5–53 m; zero on the 2024 record is not
   evidence of perfect accuracy. Nearby coordinates/compatible heading are only
   candidate-pair filters. The newer record is spherical, unlike older planar images.
-- **Future training:** CC BY permits reuse/adaptation with attribution; BY-SA
+- **Training rights:** CC BY permits reuse/adaptation with attribution; BY-SA
   additionally imposes share-alike where applicable. [Creative Commons’ AI guidance](https://creativecommons.org/2023/08/18/understanding-cc-licenses-and-generative-ai/)
   makes applicability context-dependent. Do not declare all model weights subject
   to share-alike, or exempt from it, without review. Preserve source/creator/license
-  links, modifications and required credits in future datasets/model documentation.
+  links, modifications and required credits in dataset/model documentation.
   Copyright licenses also do not resolve privacy, publicity or third-party rights.
   No retained sample has been designated a training example or evaluation split.
 
@@ -214,36 +214,6 @@ Commons file-page revision URLs. The manifest is local and intentionally not in
 Git: a fresh clone can repeat discovery using the commands and IDs above, but
 does not include the sample inventory or images. Provider availability can change.
 
-## Proposed next workflow and remaining blockers
-
-1. After source-selection review, implement **one small PhenoCam collector** with
-   configurable data root, camera ID, date range, image count and byte limit.
-   Keep HTTP/image validation portable; no GPU is needed for collection.
-2. Query exact camera metadata and midday paths, choose a few distinct dates,
-   and fetch only missing image IDs. Cache metadata; begin with one request at a
-   time and a conservative delay. Honor `Retry-After`, bounded retries and provider
-   policies; unknown quotas do not mean unlimited access. Add no bulk crawler.
-3. Validate actual image content/decoding, capture dates, license and provenance
-   before writing images and the small manifest. Record date precision and clock
-   disagreement. Keep upload/retrieval times separate from capture times.
-4. Group by camera and visually reviewed stable viewpoint interval. Separate
-   seasonal comparisons from comparisons across years; explicitly reject poor
-   overlap and retain uncertainty. Use curated NPS pairs if archive access fails.
-5. Run the selected VLM on reviewed pairs, retaining image-linked observations and
-   user corrections. Decide training eligibility and location-based train/evaluation
-   separation later; do not create those directories during source discovery.
-
-Unresolved: PhenoCam numeric limits and reliability across additional sites;
-cross-year camera movement; broad recurring street coverage; Mapillary token,
-current full terms and live pair validation; KartaView storage/CDN recovery;
-Commons missing GPS, unreliable license simplification and sparse matching views.
-Sustained automated operation and all model-training behavior remain untested.
-
-Retain public-domain/CC BY candidates preferentially for initial post-training
-planning, with exact provenance. Changing storage to an external root or object
-store later should preserve source IDs and relative object paths; no storage
-abstraction or multi-source collection framework is introduced here.
-
 ## Episode 006 — final validation
 
 Validated 2026-12-21. **Four sources finalized for the bounded pilot**, at the
@@ -261,16 +231,16 @@ No accounts, credentials, paid services or bulk collection were used.
 | **Library of Congress (LOC), Harris & Ewing — verified, finalized; historical landmark product source** | Item JSON and 1024px JPEGs worked for Lincoln Memorial [1915](https://www.loc.gov/item/2016866919/) and [1917](https://www.loc.gov/item/2016867126/). Construction equipment, columns and roof are readable. Approximate overlap; different faces/distance. | Anonymous [JSON API](https://www.loc.gov/apis/json-and-yaml/); [limits](https://www.loc.gov/apis/json-and-yaml/working-within-limits/) 20 JSON requests/minute, 150 image requests/minute, possibly lower under load. [Collection rights](https://wwws.loc.gov/rr/print/res/140_harr.html) state copyrights/restrictions expired and publication permitted; privacy/publicity rights may apply. Scoped to these two items, no blanket LOC license or explicit AI-training grant claimed. |
 | **Fintraffic Digitraffic — partially verified; NOT finalized** | Anonymous station/history APIs and three 1280×720 Helsinki frames succeeded. Buildings/roads align; traffic, lighting and rain/glare differ. Only `lastModified` timestamps; no EXIF exposure time or clock overlay. Capture chronology is unverified. | [Road API](https://www.digitraffic.fi/en/road-traffic/) offers about ten-minute updates and 24-hour history. [Terms](https://www.digitraffic.fi/en/terms-of-service/) license open data CC BY 4.0 with attribution/notices and modification disclosure. [Instructions](https://www.digitraffic.fi/en/support/instructions/) require gzip for API calls; 60 requests/minute/IP without identifying header for general API and camera images. Retain samples as provisional, exclude from pilot. |
 | **Finna / Helsinki historical collections — blocked** | Anonymous search `https://api.finna.fi/v1/search?lookfor=Helsingin+tuomiokirkko&type=AllFields&limit=8` returned HTTP 403, HTML “Just a moment” challenge; no images or temporal pairs established. | [Official API](https://api.finna.fi/), [National Library explanation](https://blogs.helsinki.fi/natlibfi-bulletin/?page_id=790). Metadata openness does not clear every image. No challenge bypass or account creation; rejected for this pilot. |
-| **SkyFinder temporal webcam dataset — partially verified, deferred** | [Maintainer deposit](https://zenodo.org/records/5884485) describes 53 AMOS cameras and per-camera ZIPs, with CC BY 4.0 record license. No archive/image download attempted; no location/timestamp/overlap validation. | Static dataset, not recurring acquisition. Camera-level provenance and source rights need review; archive downloads add little to the already verified PhenoCam development sequence. Not finalized or required for next phase. |
+| **SkyFinder temporal webcam dataset — partially verified, not used** | [Maintainer deposit](https://zenodo.org/records/5884485) describes 53 AMOS cameras and per-camera ZIPs, with CC BY 4.0 record license. No archive/image download attempted; no location/timestamp/overlap validation. | Static dataset, not recurring acquisition. Camera-level provenance and source rights need review; archive downloads add little to the already verified PhenoCam development sequence. Not validated as a collection source. |
 | **Mapillary — still blocked** | Repeated anonymous Graph request: HTTP 500, error 190, invalid OAuth access token; no records/images. | Requires developer/application access token and full current terms review; no account created. Prior quota/training-policy blockers remain. |
 | **KartaView — still partially verified / image delivery blocked** | New two-record Times Square query succeeded. ID 295750463 processed image timed out after 40 seconds; API-supplied CDN URL returned HTTP 500/20 bytes. No readable image. | Anonymous metadata does not demonstrate usable collection. Prior CC BY-SA/access findings retained; no fallback mirror or restriction bypass. |
 
-**Recommendation:** implement PhenoCam first, then the six curated NPS files,
+**Historical pilot selection:** PhenoCam, the six curated NPS files,
 the two LOC items and four Commons IDs. NPS supplies the strongest long-term
 visual change; LOC adds historical architecture; Commons adds recognizable
 contemporary landmarks. Four selected providers cover six physical locations.
 There is still **no finalized recurring urban source**. Digitraffic is a concrete
-future candidate, not grounds for another general survey or a pilot dependency.
+source with unresolved rights/access provenance; it was not used in the pilot.
 
 ### New actual tests and retained evidence
 
@@ -332,6 +302,6 @@ rm -r "$validation_tmp"
 The selected endpoints, exact allowlists, sampling and download ceilings are in
 [collection_pilot.json](../configs/collection_pilot.json), which contains public
 metadata only. Fresh-clone implementation and acceptance checks are specified in
-[the collection plan](data_collection_plan.md). No source survey is required to
-start implementation. Training eligibility, sustained uptime, model performance
-and rendering implementation remain unverified; none is claimed here.
+[the collection plan](data_collection_plan.md). This source investigation did not establish training eligibility, sustained uptime,
+model performance or rendering behavior. Completed implementation and experiment
+evidence is documented separately in the [user guide](user_guide.md).

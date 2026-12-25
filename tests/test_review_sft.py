@@ -45,6 +45,64 @@ class ReviewTests(unittest.TestCase):
         self.assertEqual(self.result_path.read_bytes(), self.original_result)
         self.assertEqual(review.ReviewStore(self.root).get(self.key)['status'], 'approved')
 
+    def test_no_change_preserves_evidence_and_requires_explicit_approval(self):
+        row=self.store.get(self.key); _,result=self.store.source(row)
+        original=json.loads(row['target'])
+        draft,fields=review.no_change_target(row['target'],result)
+        corrected=json.loads(draft); old=original['transitions'][0]; new=corrected['transitions'][0]
+        self.assertEqual(new['change_present'],'no'); self.assertEqual(new['change_types'],[])
+        for field in ('from_image_id','to_image_id','suitability','limitation_tags','evidence','persistent_elements','uncertainty'):
+            self.assertEqual(new[field],old[field])
+        self.assertIn('92 calendar days',new['caption'])
+        self.assertIn('92 calendar days',new['temporal_interpretation'])
+        self.assertNotIn('leaf development',draft)
+        self.assertFalse(fields)
+        self.decide('edit',target=draft)
+        self.assertEqual(self.store.get(self.key)['status'],'pending')
+        self.assertIsNone(self.store.get(self.key)['approval']); self.assertEqual(self.exported(),[])
+        self.decide('approve')
+        self.assertEqual(self.exported()[0]['messages'][-1]['content'][0]['text'],draft)
+        self.assertEqual(self.result_path.read_bytes(),self.original_result)
+
+    def test_no_change_flags_retained_change_claims_without_rewriting_them(self):
+        row=self.store.get(self.key); _,result=self.store.source(row)
+        target=json.loads(row['target']); t=target['transitions'][0]
+        t['evidence'][1]['description']='Vegetation has grown denser.'
+        t['persistent_elements'][0]['description']='The tower grew taller.'
+        t['uncertainty']='The cause of the growth is unknown.'
+        draft,fields=review.no_change_target(json.dumps(target),result)
+        self.assertEqual(fields,['evidence[1].description','persistent_elements[0].description','uncertainty'])
+        new=json.loads(draft)['transitions'][0]
+        for key in ('evidence','persistent_elements','uncertainty'): self.assertEqual(new[key],t[key])
+        self.assertEqual(self.exported(),[])
+
+    def test_no_change_rejects_unsuitable_unreadable_and_invalid_targets(self):
+        row=self.store.get(self.key); _,result=self.store.source(row)
+        target=json.loads(row['target']); t=target['transitions'][0]
+        t.update(suitability='unsuitable',change_present='indeterminate',change_types=[],persistent_elements=[],limitation_tags=['low_overlap'])
+        with self.assertRaisesRegex(ValueError,'comparable'):review.no_change_target(json.dumps(target),result)
+        t.update(suitability='limited',limitation_tags=['unreadable_frame'])
+        with self.assertRaisesRegex(ValueError,'readable'):review.no_change_target(json.dumps(target),result)
+        with self.assertRaisesRegex(ValueError,'Target contract'):review.no_change_target('{}',result)
+
+    def test_no_change_duration_precision_and_limited_uncertainty(self):
+        import copy
+        from scripts import vlm_harness
+        row=self.store.get(self.key); _,result=self.store.source(row)
+        target=json.loads(row['target']); t=target['transitions'][0]
+        t.update(suitability='limited',limitation_tags=['exposure_difference'],uncertainty='Exposure limits comparison.')
+        # Arithmetic is separately validated; these fixtures exercise presentation.
+        with patch.object(vlm_harness,'validate_temporal_result'):
+            for days,wording in [(1,'1 calendar day'),(0,'same recorded calendar date'),(None,'elapsed interval is unavailable')]:
+                source=copy.deepcopy(result); source['temporal_profiles']['selected_window']['duration_days']=days
+                draft,fields=review.no_change_target(json.dumps(target),source)
+                new=json.loads(draft)['transitions'][0]
+                self.assertIn(wording,new['temporal_interpretation'])
+                self.assertEqual(new['uncertainty'],t['uncertainty']);self.assertEqual(new['suitability'],'limited')
+                self.assertFalse(fields)
+        result['temporal_profiles']['selected_window']['duration_days']=999
+        with self.assertRaises(ValueError):review.no_change_target(json.dumps(target),result)
+
     def test_reject_skip_edit_and_restart(self):
         self.decide('skip');self.assertEqual(self.store.get(self.key)['status'], 'pending')
         self.decide('approve');self.decide('reject')

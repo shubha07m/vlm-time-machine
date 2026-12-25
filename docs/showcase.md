@@ -1,3 +1,84 @@
+# Demonstration assets and attribution
+
+## Primary demonstration: Piegan Glacier
+
+`assets/glacier-demo.gif` is an **11.00-second, 1024 × 640** recording assembled from
+actual local Chrome captures. It shows the existing photograph comparison slider,
+then the application's saved **BF16 SFT — E4** and Teacher 4B comparison panels.
+The static fallback is [glacier-demo.png](assets/glacier-demo.png). No model was run,
+UI rewritten, photograph synthesized or prediction changed for the capture.
+
+The first five seconds use the actual `ui_viewer.html` document emitted by the running
+application for Piegan Glacier. The unchanged iframe document was opened separately
+for chrome-free capture: a 1.2-second earlier-photo hold, 2.9 seconds of incremental
+slider motion and a 0.9-second later-photo hold. The slider is a wipe between the real
+photographs, not registration or reconstructed footage. That crop excludes the ordinary
+timeline's teacher caption. A direct cut then holds the actual Model comparison panel
+for six seconds, showing the BF16 E4 student caption and the teacher caption. No teacher
+response is presented as the student response. Captures were framed on a 1024 × 640
+canvas; 31 slider states plus one comparison frame are encoded. Normal playback is
+continuous; text and photo provenance are also available in this static documentation.
+
+Pair: **2015-09-14 → 2025-09-13**, **3,652 calendar days**, source-asserted dates.
+Example ID: `f7fdaef59c3fc8fbd9951000244c1fa781566bdf6fbabc3e67b60f693e7afb89`.
+The prediction comes from the completed benchmark
+`data/evaluation/benchmarks/20261225T201052.870986Z-97c8a670/models/bf16_e4/predictions/`;
+adapter `data/training/runs/20261225T173717.824170Z-cfb4ed85/checkpoints/epoch-004`.
+Training and common inference loading precision are **BF16**, with AMP off—not FP16.
+
+The complete student caption, quoted verbatim:
+
+> Glacier appears more exposed under bright sunlight, with clearer sky and reduced overcast.
+
+This is an **unverified AI prediction**, not a measured glacier-retreat result. Its
+`vegetation` category is questionable. The base caption claims advance; the teacher also
+assigns vegetation. Differences in lighting, snow cover and framing complicate interpretation.
+The showcase demonstrates the system and its inspectable limitations, not validated glacier science.
+
+## Photograph rights and exact credits
+
+The [NPS Glacier Repeat Photos source page](https://www.nps.gov/glac/learn/nature/glacier-repeat-photos.htm)
+identifies the specific dates and credits, independently rechecked for this publication audit.
+
+| Photograph | Credit | Original SHA-256 |
+|---|---|---|
+| Piegan, 2015-09-14 | USGS McKeon (Lisa McKeon appears in the image credit) | `d8d8333b4e9bd10acff8b8d4719c0c46bcb97498042d6fcf636f2ee24d3d16c7` |
+| Piegan, 2025-09-13 | NPS Lombardi | `56b19fee727b026e2a7704601c70e73a0db388b9e71d09f772dba55c0cbb0512` |
+
+These selected agency-authored photographs are U.S. public-domain works, not merely
+images hosted on an agency website. [USGS copyrights and credits](https://www.usgs.gov/information-policies-and-instructions/copyrights-and-credits)
+distinguishes USGS-produced work from third-party material. The [NPS photo policy](https://www.nps.gov/media/photo/gallery-item.htm?gid=001E37CF-451C-478E-A1C1-8C250020BDC1&id=b075bf6e-3e12-4cad-8bdf-051937792a10)
+identifies NPS-credited images without a copyright symbol as public domain. The generic
+NPS disclaimer endpoint returned a server error during this audit; the indexed photo
+policy and image-specific source credits support the scoped determination. Agency
+logos are not reused as project branding and no agency endorsement is implied.
+
+Both stored provider renditions are 1257 × 838 WebP. Visual assets resize them for display;
+original source bytes remain unchanged. Publication rights are assessed independently
+from the existing local training approvals. Other collection photographs are not cleared
+for redistribution by this statement.
+
+## Evidence figures and qualitative comparison
+
+`assets/training-memory.svg`, `training-convergence.svg` and `quality-latency.svg` are
+recomputed from saved telemetry, epoch losses and the **final completed** benchmark.
+PNG companions are supplied for document rendering. Narrow-screen variants contain
+the same measurements and verbatim excerpts in a readable stacked layout. The script re-scores all 60 predictions
+with the existing evaluator and checks them against saved aggregate metrics:
+
+```sh
+python docs/generate_presentation.py
+# Portable local evidence root / output directory:
+python docs/generate_presentation.py --data-root /path/to/data --output /path/to/figures
+```
+
+`assets/glacier-model-comparison.png` is a designed evidence figure, **not an application
+screenshot**: actual photographs, verbatim complete caption excerpts, original change-type
+labels and strict/normalized statuses. Excerpting omits other response fields; it does
+not rewrite claims. This selected illustration is not a representative aggregate sample.
+All three captions are traceable to the same benchmark example ID above. The figures
+contain no private filesystem path, raw dataset export or model weight.
+
 # Showcase provenance and credits
 
 [README](../README.md) · [Static frame](assets/time-machine.png) · [Animation](assets/time-machine.gif)
@@ -8,7 +89,7 @@ The main comparison is **March 15 → June 15, 2024 (92 calendar days)**. Septem
 and December 15 appear only as real timeline thumbnails. No inference was run for
 these assets; no photograph, caption, date or application control was invented.
 
-## Revised Episode 018 capture
+## Verified Harvard Forest capture
 
 The **17.00-second** animation was recaptured from the unchanged local application
 in Chrome at a **1080×1400** viewport. The actual player was 1024 pixels wide.
@@ -57,7 +138,7 @@ No copies of those candidate captures are retained in the repository.
 [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) ·
 [Official PhenoCam fair-use policy](https://phenocam.nau.edu/webcam/fairuse_statement/).
 
-The policy was checked directly during Episode017: archive imagery is available under
+The policy was checked directly during the original showcase review: archive imagery is available under
 CC BY 4.0, including attributed redistribution. This is the basis for these derived
 README assets, independent of any local training authorization. Changes consist of
 application display, comparison/crossfade, cropping, resizing and GIF quantization.
@@ -88,3 +169,25 @@ All four IDs begin `phenocam-harvard_2024_` and end `-original_jpeg`:
 Main explanation: `data/inference/schema3-collection-0bc4e00e54e72f445728.json`.
 The original photos, raw inference and other datasets remain Git-ignored.
 Only the compact derived showcase and measured benchmark figures live in `docs/assets/`.
+
+
+The PhenoCam policy endpoint returned Service Unavailable during this audit. The retained
+Harvard assets are unchanged and retain their documented prior CC BY 4.0 rights review
+and attribution; this audit does not claim a fresh successful policy fetch.
+
+
+## Asset inventory
+
+| Asset | Dimensions / format | Size |
+|---|---|---:|
+| `glacier-demo.gif` | 1024 × 640; 32 frames; 11.00 s | 4,801,490 bytes |
+| `glacier-demo.png` | 1024 × 640 | 451,784 bytes |
+| `glacier-model-comparison.png` | 1300 × 845 | 643,250 bytes |
+| `glacier-model-comparison-mobile.png` | 559 × 1144 | 255,775 bytes |
+| `training-memory.svg` | 864 × 336 CSS pixels; scalable | About 12 KiB |
+| `training-convergence.svg` | 864 × 346 CSS pixels; scalable | About 15 KiB |
+| `quality-latency.svg` | 864 × 346 CSS pixels; scalable | About 14 KiB |
+
+Narrow-screen plot SVGs are 413 × 422 CSS pixels; PNG companions are 1080 × 420/432
+(desktop) and 516 × 528 (narrow). These are alternate layouts of the same three plots,
+not additional experiments. The README selects the narrow layouts below 600 pixels.

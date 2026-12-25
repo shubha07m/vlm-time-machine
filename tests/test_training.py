@@ -37,8 +37,91 @@ class DatasetTests(unittest.TestCase):
         self.assertEqual([m['role'] for m in messages], ['system', 'user'])
         self.assertEqual(sum(b['type'] == 'image' for m in messages for b in m['content']), 2)
 
+    def test_repeated_pair_in_approved_partition_is_rejected(self):
+        example=self.example(); folder=self.root/'exports'; folder.mkdir()
+        for split in ds.SPLITS:
+            (folder/(split+'.jsonl')).write_text((json.dumps(example)+'\n')*2)
+        with self.assertRaisesRegex(ValueError,'Equivalent image pair'):
+            ds.load_partitions(self.root,{s:'exports/'+s+'.jsonl' for s in ds.SPLITS})
+
 
 class MechanicsTests(unittest.TestCase):
+    def test_frozen_experiment_checks_counts_and_exact_bytes(self):
+        expected={s:dict(count=n,sha256=str(i)*64) for i,(s,n) in enumerate(zip(ds.SPLITS,[40,10,10]))}
+        config=dict(expected_datasets=expected)
+        train.validate_dataset_provenance(config,copy.deepcopy(expected))
+        for split in ds.SPLITS:
+            bad=copy.deepcopy(expected);bad[split]['count']+=1
+            with self.assertRaisesRegex(ValueError,'count'):train.validate_dataset_provenance(config,bad)
+            bad=copy.deepcopy(expected);bad[split]['sha256']='f'*64
+            with self.assertRaisesRegex(ValueError,'checksum'):train.validate_dataset_provenance(config,bad)
+        train.validate_dataset_provenance({},expected)  # Dynamic full-dataset config is unchanged.
+
+    def test_local40_config_reuses_settings_and_schedules_exactly_50_updates(self):
+        config=train.read_config('configs/sft_local_40.json')
+        full=train.read_config('configs/sft_local.json')
+        self.assertEqual({k:v for k,v in config.items() if k not in ('datasets','expected_datasets')},
+                         {k:v for k,v in full.items() if k!='datasets'})
+        self.assertEqual({s:v['count'] for s,v in config['expected_datasets'].items()},dict(train=40,validation=10,test=10))
+        schedule=list(train.training_schedule(40,config))
+        self.assertEqual(len(schedule),50)
+        self.assertEqual(sum(len(r['indices']) for r in schedule),200)
+        self.assertEqual([i+1 for i,r in enumerate(schedule) if r['epoch_end']],[10,20,30,40,50])
+
+    def test_frozen_count_mismatch_stops_before_model_or_run_creation(self):
+        config=train.read_config('configs/sft_local_40.json')
+        provenance=copy.deepcopy(config['expected_datasets']);provenance['train']['count']=41
+        with tempfile.TemporaryDirectory() as folder, patch.object(train,'load_partitions',return_value=({},provenance)), \
+                patch.object(train,'Qwen3VLAdapter') as model:
+            run=Path(folder)/'run'
+            with self.assertRaisesRegex(ValueError,'Frozen train count mismatch'):train.run_experiment(config,run)
+            model.assert_not_called();self.assertFalse(run.exists())
+
+    def test_larger_schedule_and_config(self):
+        config = train.read_config('configs/sft_local.json')
+        schedule = list(train.training_schedule(100, config))
+        self.assertEqual(len(schedule),125)
+        for epoch in range(1,6):
+            rows = [r for r in schedule if r['epoch']==epoch]
+            self.assertEqual(sorted(i for r in rows for i in r['indices']),list(range(100)))
+            self.assertEqual(sum(r['epoch_end'] for r in rows),1)
+        self.assertEqual(schedule,list(train.training_schedule(100,config)))
+        self.assertNotEqual(schedule[0]['indices'],schedule[25]['indices'])
+        full=list(train.training_schedule(126,config))
+        self.assertEqual(len(full),160)
+        self.assertEqual(sum(len(r['indices']) for r in full),630)
+        self.assertEqual([len(r['indices']) for r in full if r['epoch_end']],[2]*5)
+        config['epochs']=2
+        rows = list(train.training_schedule(5,config))
+        self.assertEqual([len(r['indices']) for r in rows],[4,1,4,1])
+        self.assertEqual([r['epoch_end'] for r in rows],[False,True,False,True])
+
+    def test_dataset_integrity_fails_before_loading_model_or_creating_run(self):
+        config = train.read_config('configs/sft_local.json')
+        with tempfile.TemporaryDirectory() as folder, patch.object(train,'load_partitions',side_effect=ValueError('Invalid approved dataset')), \
+                patch.object(train,'Qwen3VLAdapter') as model, patch.object(train,'disk_guard'):
+            run = Path(folder)/'run'
+            with self.assertRaisesRegex(ValueError,'Invalid approved dataset'): train.run_experiment(config,run)
+            model.assert_not_called(); self.assertFalse(run.exists())
+
+    def test_epoch_checkpoints_and_validation_keep_final_epoch_primary(self):
+        config=train.read_config('configs/sft_local.json')
+        adapter=SimpleNamespace(model=object(),torch=torch,device='cpu')
+        with tempfile.TemporaryDirectory() as folder, patch.object(train,'measure_loss',return_value={'loss':1.,'supervised_tokens':3,'examples':1}) as loss, \
+                patch.object(train,'frozen_hashes',return_value={'weight':'unchanged'}), patch.object(train,'disk_guard'), \
+                patch.object(train,'save_adapter',return_value=42) as save, patch.object(train,'memory_sample',return_value={}):
+            run=Path(folder); data=dict(train=['train'],validation=['validation'],test=['never evaluate here'])
+            for epoch in range(1,6):
+                train.complete_epoch(adapter,config,run,data,folder,{'weight':'unchanged'},epoch,epoch*2)
+            self.assertEqual([call.args[2].relative_to(run).as_posix() for call in save.call_args_list],
+                             ['checkpoints/epoch-001','checkpoints/epoch-002','checkpoints/epoch-003','checkpoints/epoch-004','adapter'])
+            self.assertEqual([call.args[1] for call in loss.call_args_list],[['train'],['validation']]*5)
+            self.assertEqual(len((run/'epoch_metrics.jsonl').read_text().splitlines()),5)
+
+    def test_epoch_and_update_modes_cannot_be_combined(self):
+        config=train.read_config('configs/sft_local.json'); config['updates']=125
+        with self.assertRaisesRegex(ValueError,'either epochs or updates'):train.validate_config(config)
+
     def test_mask_boundary_padding_and_terminator(self):
         ids = torch.tensor([[1, 2, 99, 3, 7, 8, 9, 0]])
         attention = torch.tensor([[1, 1, 1, 1, 1, 1, 1, 0]])
@@ -110,6 +193,40 @@ class MechanicsTests(unittest.TestCase):
         torch.testing.assert_close(before,model.weight)
         self.assertIsNone(model.weight.grad)
 
+    def test_multiple_epochs_partial_groups_match_reference_optimizer(self):
+        class Tiny(torch.nn.Module):
+            def __init__(self):
+                super().__init__(); self.weight=torch.nn.Parameter(torch.tensor([[0.2,-0.3]]))
+            def forward(self, features, logits_to_keep, use_cache):
+                return SimpleNamespace(logits=(features@self.weight)[:,-logits_to_keep:])
+        model=Tiny(); expected=copy.deepcopy(model)
+        batches=[dict(features=torch.arange(1.,5.+i%3).reshape(1,-1,1),
+                      labels=torch.tensor([[-100,-100]+[i%2]*(2+i%3)])) for i in range(5)]
+        config=train.read_config('configs/sft_local.json'); config.update(epochs=2,max_grad_norm=100.)
+        optimizer=torch.optim.AdamW(expected.parameters(),lr=config['learning_rate'],weight_decay=config['weight_decay'])
+        objectives=[]
+        for group in train.training_schedule(5,config):
+            optimizer.zero_grad(set_to_none=True)
+            losses=[train.forward_loss(expected,batches[i]) for i in group['indices']]
+            objective=sum(loss*n for loss,n in losses)/sum(n for _,n in losses)
+            objectives.append(objective.item()); objective.backward(); optimizer.step()
+        adapter=SimpleNamespace(model=model,torch=torch,device='cpu',processor=None,synchronize=lambda:None)
+        callbacks=[]
+        def epoch_end(epoch,step):
+            before=model.weight.detach().clone()
+            result=train.measure_loss(adapter,list(range(5)),'.')
+            torch.testing.assert_close(before,model.weight)
+            callbacks.append((epoch,step,result['examples']))
+        with tempfile.TemporaryDirectory() as folder, patch.object(train,'prepare_example',side_effect=lambda p,e,r,*a:(batches[e],{})), \
+                patch.object(train,'memory_sample',return_value={}), patch.object(train,'disk_guard'), redirect_stdout(io.StringIO()):
+            metrics,_=train.train_updates(adapter,list(range(5)),folder,config,Path(folder)/'metrics.jsonl',epoch_end)
+        torch.testing.assert_close(model.weight,expected.weight)
+        self.assertEqual(callbacks,[(1,2,5),(2,4,5)])
+        self.assertEqual([r['microbatches'] for r in metrics],[4,1,4,1])
+        for row,objective in zip(metrics,objectives):
+            self.assertAlmostEqual(row['loss'],objective,places=6)
+            self.assertGreater(row['examples_per_second'],0)
+
     def test_disk_budget_includes_artifacts(self):
         config = train.read_config('configs/sft_debug.json')
         with patch.object(train.shutil,'disk_usage',return_value=SimpleNamespace(free=int(10.5*2**30))):
@@ -148,6 +265,9 @@ class EvaluationTests(unittest.TestCase):
         summary = evaluate.summarize([good, bad])
         self.assertEqual(summary['schema_valid_rate'], 0.5)
         self.assertEqual(summary['suitability_all_attempt_accuracy'], 0.5)
+        self.assertEqual(summary['change_types_valid_macro_precision'],1.)
+        self.assertEqual(summary['change_types_valid_macro_recall'],1.)
+        self.assertEqual(summary['change_types_scored_attempts'],1)
 
     def test_independent_reference_and_evidence_checks(self):
         v = answer(); v['transitions'][0]['evidence'][1]['image_id'] = 'I03'

@@ -1,335 +1,146 @@
-# Architecture
+# System architecture
 
-VLM Time Machine is a local temporal visual reasoning pipeline. Collection stores real
-observations; inference adds saved explanations; ordinary visualization reads both.
-The application computes time from trusted metadata. The VLM interprets visible
-adjacent transitions in that context. The official five-update local multimodal LoRA
-T0 experiment is complete, including frozen-weight checks and fresh-process reload.
+VLM Time Machine separates recorded observations, model-generated interpretation and
+human judgment. Saved-result browsing runs on CPU; model execution is explicit and offline.
 
 ```mermaid
 flowchart TD
-  C[Implemented: diversified collection] --> R[Unified image and metadata registry]
-  R --> L[RGB loader and integrity checks]
-  L --> P[Application: calendar-v1 full and selected-window profiles]
-  P --> H[temporal-v4 harness: permitted pixels and context]
-  H --> A[Qwen adapter: processor, template, tensors, generation]
-  A --> V[Schema 3 validation and canonical reference mapping]
-  R --> E[Envelope 4: trusted metadata and provenance]
-  V --> E
-  E --> J[Saved timed JSON, including invalid attempts]
-  R --> U[Read-only interactive UI]
-  J --> U
-  OLD[Historical immutable Schema 1/2 results] --> HR[Read-only historical reader]
-  HR --> B[Retrospective benchmark only]
-  J --> REVIEW[Local human review and scoped data-use authorization]
-  REVIEW --> S[Implemented: exact-prompt SFT converter]
-  S --> DATASET[Atomically published train / validation / test JSONL]
-  DATASET --> T[Explicit PyTorch and PEFT multimodal LoRA]
-  T --> Q[Fresh adapter reload and reusable basic evaluation]
-  Q -. next .-> D[Planned: 100 / 20 / 20 approved examples and larger local 2B SFT]
+    P[Photographs and source provenance] --> C[Collection registry and dated sequences]
+    C --> T[Deterministic calendar context]
+    T --> I[Pinned VLM inference]
+    I --> S[Strict Schema 3 results]
+    S --> A[Interactive timeline and comparison slider]
+    S --> R[Human supervision review]
+    R --> D[Approved location-disjoint exports]
+    D --> F[Frozen experiment snapshot]
+    F --> L[Isolated multimodal LoRA training]
+    L --> K[Epoch adapters and validation losses]
+    K --> E[Unified evaluation: model and dataset registries]
+    F --> E
+    E --> B[Immutable predictions, metrics and offline reports]
+    B --> U[CPU-only model comparison and semantic review]
 ```
-
-## Actual files and responsibilities
-
-```text
-configs/
-  collection.json               # Unified diversified discovery and limits
-  collection_pilot.json         # Reproducible fixed pilot
-  inference.json                # Only active temporal-v4 inference configuration
-  sft_debug.json                # Frozen five-update T0 student configuration
-scripts/
-  collect_data.py                # Discovery, downloads, registry and RGB loading
-  migrate_collection.py          # Explicit historical migration utility; not ordinary execution
-  temporal_profile.py           # Unchanged calendar-v1 arithmetic and historical provenance checks
-  vlm_harness.py                # Sole active prompt builder and Schema 3 validator
-  vlm_adapter.py                # Existing Qwen3-VL processor/tensor/generation mechanics
-  infer.py                      # Config, window preparation, frame checks, result storage
-  infer_campaign.py             # Versioned, bounded, resumable adjacent-pair attempts
-  result_reader.py              # Active Schema 3 validation and pair display projection
-  research_results.py           # Isolated archived Schema 1/2 validation
-  inference_benchmark.py         # Ledger-based retrospective comparison; no model calls
-  convert_sft.py                # Approved exact-prompt train/validation/test exports
-  review_sft.py                 # Local review UI, candidate preparation and atomic export snapshots
-  app.py                       # Physical-location inventory, coverage and Gradio shell
-  ui_viewer.html               # Playback, crossfade, slider and saved-analysis details
-  sft_dataset.py                # Approved export replay, snapshot and assistant-only masks
-  train_sft.py                  # Explicit CE/backward/AdamW, integrity and fresh reload
-  evaluate.py                   # Raw predictions, deterministic metrics and unscored human fields
-tests/                          # Offline collection, schema, routing, campaign, UI and SFT tests
-docs/training_contract.md       # Active supervision contract; V4 governs current planning
-environment-local.yml           # Standard unified local dependency pins
-```
-
-`environment-collection.yml`, `environment-inference.yml` and `environment-ui.yml` retain
-original rollback specifications. Data, outputs, model caches and local PROJECT.md
-remain untracked. The source tree has no parallel legacy generation harness.
 
 ## Collection and image registry
 
-`collect_data.read_config`, discovery functions and `collect` preserve fixed-pilot and
-elastic modes. Supported provider methods, geography/query selection, temporal groups,
-request/storage budgets, bounded retries, HTTP429 handling, duplicate checks and atomic
-incremental manifest writes are unchanged. Requested counts are upper bounds on new
-observations. `sample_dates` selects temporal observations; collection does not derive
-transformation labels or overwrite reviewed results.
+`scripts/collect_data.py` maintains `data/collected/manifest.json` and content-addressed
+photographs in `images/`. Observations preserve original source/credit, capture precision,
+rights evidence, image hash and acquisition provenance. Resumable requests freeze selection;
+collection does not authorize training. Physical locations group compatible observations,
+while sequences describe an explicit ordered window. Files travel with the data root.
 
-`load_observations(manifest_path, sequence_id=...)` reads one byte snapshot, validates
-records/checksums/dimensions, returns ordered RGB images and original metadata, and hashes
-those exact manifest bytes. `validate_local` verifies files; `resolve_image` uses canonical
-IDs and the unified registry. `capture_interval` preserves day/month/year precision.
-Dates, source text, licensing, review status and coordinates remain application-owned.
-
-### Migration and historical references
-
-Unified storage is `data/collected/manifest.json` plus flat `images/` files. Historical
-manifest/path references resolve through canonical IDs and recorded relocation evidence
-in `result_registry`. That reader permits path relocation and explicit rights-review
-updates, not arbitrary changes to original capture/source metadata. Do not rerun migration
-for ordinary use. Original sequence IDs/membership and all historical result bytes remain.
-
-## Temporal computation and model input
-
-`temporal_profile.build_profile`, `capture_inputs`, `inputs_digest` and `temporal_metadata`
-remain byte-identical calendar-v1. Separate full-sequence and selected-window profiles
-record observation count, nominal calendar duration, signed adjacent gaps, positive-only
-median, partial-date bounds and uncertainty. Regularity precedence remains uncertain →
-insufficient → regular/irregular, with the documented 10% engineering heuristic.
-
-The module's older `profile_mode`/`validate_temporal_result` functions remain only for
-historical envelope-3 reading. Active configuration routing and envelope-4 provenance
-checks live in `vlm_harness.profile_mode`/`validate_temporal_result`, reusing the same
-calendar computations. This preserves original computation identity without retaining
-an old generation pathway.
-
-`infer.prepare_request` selects a contiguous ordered window and assigns I01, I02, … .
-It projects permitted context and passes images to `vlm_harness.build_messages`.
-The latter rebuilds RGB images from pixel bytes to remove filename/EXIF/PIL metadata,
-and emits canonical system/user text and interleaved image blocks. `message_record`
-stores exact text/block order and image dimensions, not model tensors.
-
-- A: metadata ON/profile ON, the product default. Dates/recorded precision/qualifiers,
-  location name, adjacent elapsed days and selected-window profile accompany pixels.
-- B: metadata ON/profile OFF. Same instructions and raw context as A; only the profile
-  block is absent.
-- C: metadata OFF/profile OFF. Pixels, aliases, asserted chronology and task only.
-
-Missing date/location is `unknown`; partial precision never becomes a fabricated exact
-date. Full-sequence profiles never enter the prompt. Neither mode supplies source
-captions, coordinates, prior alignment/review/change judgments, rights, paths or reference
-answers. Pixels may contain timestamps/signage. Profile ON/metadata OFF is invalid.
-
-`infer.frame_quality` records per-channel RGB extrema. Exactly uniform pixels are
-confirmed blank and produce `unusable_input`, no VLM call or generated output, and
-`response_origin=application_input_check`. Range 1–2 is only suspected low information;
-otherwise usable. There is no absolute-brightness rejection. Decode/integrity errors
-fail before request execution. No application fallback is disguised as supervision.
+`collect_data.load_observations` resolves images and records the manifest bytes actually read.
+`scripts/temporal_profile.py` computes calendar-v1 interval/duration/sampling context. Partial
+or unknown dates remain uncertain; display order does not manufacture elapsed time.
 
 ## Active inference and output contract
 
-Only temporal-v4/Schema3/envelope4 is generated. `vlm_harness.identity` hashes active
-prompt/context/contract code plus the unchanged profiler identity. `Qwen3VLAdapter`
-continues resolving and pinning model+processor revision, applying the model's chat
-template, preparing visual tensors and generating under inference mode. Device/dtype,
-cache, attention, image bounds and generation settings remain in inference config.
+`scripts/vlm_harness.py` owns **temporal-v4 / generated Schema 3 / envelope 4**. A response
+contains only `transitions`; each adjacent transition has the following required fields:
 
-`infer.execute_request` preserves raw text, strict parsed data, canonical output,
-validation errors, timings, tokens, model/adapter/harness identities, effective settings,
-full metadata, exact messages, frame checks and full/window profile provenance. Model
-load or preflight failures stop visibly; generation failures save `runtime_error`.
-`save_result` creates unique files. No historical result is rewritten.
+| Field group | Fields |
+|---|---|
+| Image identity | `from_image_id`, `to_image_id` (opaque I01/I02 aliases) |
+| Evidence and suitability | `evidence`, `suitability`, `limitation_tags`, `persistent_elements` |
+| Observed change | `change_present`, `change_types` |
+| Interpretation | `temporal_interpretation`, `uncertainty`, `caption` |
 
-Consolidated transitions replace redundant parallel output arrays, use simpler field
-semantics and keep bookkeeping application-owned. In three matched checks on the same
-model, MPS hardware and photographs, mean generation latency fell 40.66 → 15.28s
-(62.4%); mean generated tokens fell 589.67 → 256.33 (56.5%, approximately 590 → 256;
-56.6% from rounded counts). All three new outputs were structurally valid. This measures
-inference efficiency on three samples, not a demonstrated reasoning-quality gain.
+The validator enforces endpoints, field limits, enums and cross-field consistency.
+For example, unsuitable requires indeterminate change and no persistent elements;
+no/indeterminate requires an empty change-type set. The harness is authoritative;
+[the training contract](docs/training_contract.md) fixes input/target provenance.
 
-The VLM generates **only** this shape (illustrative, not approved supervision):
+`scripts/vlm_adapter.py` supplies the shared Qwen processor, pinned local checkpoint,
+backend/dtype and optional PEFT adapter loading. Image bounds remain 65,536–262,144
+pixels per image. `infer.py` runs explicit inference; `infer_campaign.py` resumes
+bounded collection campaigns. Results retain raw output, validation, exact prompts,
+checksums, generation settings and timing. Reference answers never enter generation.
 
-```json
-{
-  "transitions": [
-    {
-      "from_image_id": "I01",
-      "to_image_id": "I02",
-      "evidence": [
-        {"image_id": "I01", "description": "Mostly bare deciduous branches; tower and cables visible."},
-        {"image_id": "I02", "description": "Dense green foliage; tower and cables visible."}
-      ],
-      "suitability": "good",
-      "limitation_tags": [],
-      "persistent_elements": [
-        {"description": "Tower and support cables.", "image_ids": ["I01", "I02"]}
-      ],
-      "change_present": "yes",
-      "change_types": ["vegetation"],
-      "temporal_interpretation": "Foliage development over 92 days is consistent with seasonal change.",
-      "uncertainty": "Exact timing and progression of leaf development are unknown.",
-      "caption": "Bare deciduous branches give way to dense green foliage over 92 days."
-    }
-  ]
-}
-```
+`scripts/result_reader.py` translates result envelopes for consumers. The active product
+selects valid **Schema 3 only**, without Schema 1/2 fallback. Historical parsers and
+schemas remain isolated research utilities for the [inference benchmark](docs/inference_benchmark.md).
+Metadata and selected-window temporal profile default ON; saved ablations remain selectable.
 
-One transition is required for each adjacent pair in order, for 2–21 images. Eleven
-mandatory fields; no extra keys/nulls. Evidence: exactly two endpoint objects in order,
-nonblank descriptions≤200 characters. Persistent elements: 0–3, descriptions≤100 and
-both endpoint IDs in order. Interpretation≤200, nonblank; uncertainty≤200, conditionally
-empty; caption≤160, nonblank. Requested evidence-first generation order is not enforced
-as JSON key order.
+## Human supervision and dataset boundary
 
-Enums: suitability good/limited/unsuitable; change_present yes/no/indeterminate;
-change_types 0–3 unique vegetation/weather_lighting/water_ice/built_environment/other;
-limitation_tags 0–6 unique unreadable_frame/viewpoint_shift/low_overlap/exposure_difference/
-date_uncertainty/other. Yes requires nonempty change_types; no/indeterminate requires
-empty. Unsuitable requires indeterminate and no persistent elements. Limited/unsuitable
-requires tags and nonblank uncertainty; indeterminate also requires uncertainty.
+`scripts/review_sft.py` uses one active candidate pool. Targets are independently editable;
+original teacher responses never change. Approve validates the Schema 3 target and records
+scoped rights/partition approval before automatic export through `convert_sft.py`.
+Pending/rejected examples are excluded. No change [N] prepares a draft without approving;
+contradictory evidence needs manual correction. Review and semantic evaluation are separate.
 
-`decode_json` rejects malformed JSON, duplicate keys and non-JSON constants without
-repair. `validate` checks references, bounds, ordering and cross-field consistency.
-`resolve_references` changes structured reference fields only, never descriptive strings.
-`parsed_output` remains alias-based; `output` uses canonical IDs. Application-owned schema
-versions are outside the model answer. Visual truth, causal support and whether an
-unsuitable caption genuinely explains limitations require semantic review; there is no
-keyword truth detector.
+`scripts/prepare_sft.py` imports converter-eligible candidates deterministically;
+physical-location assignments and existing approvals are preserved. `sft_dataset.py`
+revalidates source, image and target hashes, prompt parity, aliases and split isolation.
+At training start it freezes approved JSONL and provenance in a new run directory.
+The completed controlled study uses the immutable 40/10/10 snapshot, not mutable live exports.
 
-## Campaigns and display
+## Multimodal SFT and model lifecycle
 
-`infer_campaign.plan` uses UI identity/deduplication/chronology rules, skips unresolved
-ordering, prefers existing original windows and records derived physical scopes when
-needed. It reuses valid current-contract A results only. `execute` loads once, journals
-before calls and never repeats terminal attempts or uncertain interrupted calls.
-Campaign version2 binds config, active contract, implementation and exact manifest bytes.
-Older campaigns are refused before their lock/journal is opened. The subsequent Schema 3 collection
-campaign completed; this episode reads its saved artifacts only.
+`scripts/train_sft.py` uses explicit PyTorch and PEFT. Only the 196 language projection
+modules receive rank-8 LoRA; all 625 original parameter tensors, vision and mergers remain
+frozen. The complete approved assistant JSON and terminator receive causal CE; prompts,
+images and padding are masked. Each microbatch backpropagates independently, with losses
+weighted by the accumulation group's supervised-token count. Incomplete groups use their
+actual denominator. Seeded epoch shuffling, per-epoch validation and adapter-only saves
+are shared across the T0 and five-epoch schedules.
 
-`result_reader.read_output` accepts only Schema 3 and checks saved structure, alias
-mapping, canonical output and envelope provenance. `display_transitions` is one
-pair-scoped projection. Archived Schema 1/2 parsing lives in `research_results.py`,
-imported by the retrospective benchmark, never the active UI. No historical prompt
-reconstruction or parallel product implementation exists.
+With `isolate_training_process=true`, baseline evaluation exits before a fresh training
+worker loads the original base. Final evaluation always reloads the adapter in another
+process. No overlapping model lifetimes or T0 adapter initialization occurs. Epoch 5 is
+the predetermined endpoint; BF16 E4 and FP32 E3 are separately identified validation selections.
 
-`app.read_catalog` builds one current-result index. For each exact ordered pair and
-metadata/profile condition, the latest valid `(created_at, filename)` wins. Invalid
-current files are indexed separately; valid historical records never substitute for
-them. `schema3_results` is an alias of that same dictionary for the existing campaign
-planner interface. The active default is always metadata ON / profile ON; ablations
-are explicit selections, not automatic coverage-based switches.
+`scripts/sft_runtime.py` centralizes precision, synchronization, cache cleanup, telemetry and
+resource guards. Model-loading `dtype` is independent of `mixed_precision` autocast.
+Measured runs use FP32 or BF16 loading with **AMP off** and non-reentrant gradient checkpointing.
+LoRA/optimizer state and CE stay FP32. Input gradients and dropout RNG are preserved;
+training generation cache is disabled. Telemetry flushes incrementally and reports sampled
+MPS live/driver maxima and available-RAM/disk minima, not exact hardware peaks. Guards cannot
+preempt a native kernel. CPU/tiny-model tests cover additional precision paths; real CUDA
+execution and real-model AMP remain unverified. [Mechanics and measurements](docs/training.md).
 
-`coverage_report` returns disjoint current states: **190 valid, 11 invalid, 0 missing,
-8 chronology-unresolved**, totaling 209 adjacent transitions. Validity is not visual
-truth. `unavailable_state` checks exact endpoints, then current failures, then unknown,
-overlapping/reversed or conflicting capture records. `add_journeys` retains every
-physical-location observation except verified byte duplicates. `make_payload` loads
-photos and exact-pair explanations; an intervening photo does not broaden an analysis.
+## Unified evaluation and prediction identity
 
-`ui_viewer.html` maps captions to playback, suitability to conservative comparison,
-and evidence/change types/interpretation/uncertainty to details. Invalid, missing and
-chronology-unresolved analyses leave original photographs visible. Thumbnails, timeline,
-play/pause/resume, suitable crossfades, slider and refresh run without a model. Frame
-spacing is ordinal; a crossfade is a display effect, not captured motion.
+| Module | Responsibility |
+|---|---|
+| `benchmark_registry.py` | Resolve config entries; verify pinned base/adapter tensors and frozen dataset |
+| `benchmark.py` | Sequential fresh workers, compatible reuse, incremental predictions and resume |
+| `benchmark_metrics.py` | Shared strict/normalized parser calls, classification and efficiency aggregation |
+| `benchmark_report.py` | Offline HTML, JSON/CSV, PNG/SVG and per-example failure analysis |
+| `benchmark_ui.py` | Read-only prediction comparison; separate append-only human semantic reviews |
+| `evaluate.py` | Training-run scoring reused by the unified evaluator |
 
-### Retrospective evidence boundary
+`configs/evaluation.json` registers six models and one frozen ten-pair dataset. Adding a
+compatible Qwen checkpoint/adapter is principally a registry change; other model families
+and external dataset adapters are not implemented. Inference precision is recorded separately
+from training precision. All six completed benchmark entries use common BF16 inference.
 
-`inference_benchmark.py` nominates attempts from the two immutable campaign ledgers,
-verifies recorded result hashes and actual image integrity, and requires matching
-model/revision, adapter, context, processing, runtime and generation provenance.
-It includes invalid outputs, reports exclusions and separates 201 nominated pairs
-from 185 newly attempted in both campaigns. It calls existing validators, never a VLM.
-See [benchmark methods and results](docs/inference_benchmark.md); original artifacts
-stay in their historical locations. Outputs under `data/benchmarks/` are Git-ignored.
+A cache request fingerprints model revision/files, adapter tensors, dtype/backend, software,
+ordered image hashes, exact prompt/context, preprocessing, decoding and dataset identity.
+Incompatible reuse is rejected. Per-example predictions are immutable and atomically saved;
+resume skips completed attempts. Failed attempts stay visible. Reports are content-addressed
+revisions and do not overwrite earlier summaries. Advisory execution locks serialize this
+runner, not unrelated processes.
 
-## SFT preparation and training
+Strict evaluation preserves the response. Normalization removes only unambiguous enclosing
+Markdown fences/whitespace before the same validator. It never repairs content or changes
+production acceptance. All-attempt metrics count invalid predictions as abstentions; valid-only
+metrics expose their smaller denominators. Undefined scores are null. Human 0/1/2 scores
+remain null until reviewed. [Definitions and complete results](docs/evaluation.md).
 
-`review_sft.ReviewStore.import_result/import_jsonl` prepare only pending Schema 3
-pairs. `build_app` displays original photographs and exact proposed text with partition,
-location and status filters. `decide` implements approve/reject/skip/edit, checks the
-shown revision against current state and invalidates approval after edits. Bulk approval
-requires explicit per-reviewer marking of the unchanged target, then selected approval.
-The multiline editor preserves whitespace; Gradio Code is used for read-only details
-because its postprocessing strips target whitespace.
+## Application and storage boundaries
 
-Approve records reviewer/time, source-result hash, exact target hash, intended use,
-partition and original image/license/attribution snapshots. `convert_sft.scoped_rights`
-checks that explicit authorization; existing registry approvals remain supported.
-Scoped authorization never mutates collection metadata, overrides a registry rights
-rejection, or grants permission automatically. The original teacher response is immutable.
+`scripts/app.py` serves one Gradio application: **Time Machine** and **Model comparison**.
+`ui_viewer.html` implements chronological playback, thumbnails, pause/resume, crossfades
+and comparison slider. Unavailable/invalid/chronology-unresolved analyses retain photographs.
+Captions are explicitly AI-generated. Crossfades are display effects, not reconstructed events.
 
-`ReviewStore.publish` calls the existing converter for every approved example, writes
-state/reviews/split plan and three JSONL files into one complete snapshot, then atomically
-switches `data/training/review/current`. A filesystem lock serializes writers; only
-current and previous snapshots are retained. Failed approval leaves the prior snapshot
-intact. Startup/Refresh revalidates approved inputs; changed targets/images/provenance
-become pending with a blocker and are excluded from the next exports. This is a local
-trusted-filesystem workflow, not cryptographic reviewer authentication. Downstream
-consumers must still verify image checksums when loading exported datasets.
+The comparison tab reads standardized evaluation artifacts only. Independent model selectors
+preserve pair alignment and expose raw invalid responses, recorded dates, elapsed interval,
+timing/tokens and the aggregate report. Changing selectors never loads a model. Human semantic
+reviews are saved under the benchmark, never in training approvals.
 
-`archive_historical` moves the six old T0 packet files byte-for-byte into
-`t0_review/historical_schema2/`; a locator preserves the previously shared review URL.
-Only Schema 3 candidates enter the active interface. The old schema has no active review
-implementation. The static `t0_review/schema3/` packet remains an immutable-target
-reference/import seed except for its updated archive link.
-
-`convert_sft.convert(..., split='train')` requires attributable explicit response and
-image-rights approvals, exact temporal-v4 identity, original input/provenance replay,
-image integrity and independently validated accepted alias JSON. A valid corrected target
-can originate from an invalid teacher response; raw teacher text/status is retained as
-provenance, never used as malformed labels. Application input rejections are not teacher
-supervision. Only original contiguous manifest windows are currently exportable.
-
-`partition_location` verifies requested train/validation/test assignment against registered
-physical identity and prevents cross-partition physical-group/image-hash reuse. Every
-partition retains the same rights/approval gates. Portable JSONL schema1 is unchanged:
-exact saved system/user text, image placements/paths, accepted assistant string, aliases,
-image checksums/reviews, split and source/model/harness/profile/review provenance.
-`write_example` atomically creates one record without overwriting another export.
-Historical schema2 inputs cannot be paired with Schema3 targets and called prompt parity.
-
-`sft_dataset.load_partitions` replays existing converter validation, checks physical
-location/image isolation and freezes exact approved JSONL bytes. `prepare_example`
-uses the existing student processor, checks exact inference-prefix token/vision parity
-and supervises the complete approved Schema3 response plus terminator. System/user,
-images, template header and padding are masked. Images stay referenced and checksum-
-verified; approved targets are never rewritten.
-
-`train_sft` loads the original cached student through the shared adapter, measures
-initial train/validation loss and base test generation, then targets only the 196
-language projections with PEFT LoRA. Explicit shifted cross-entropy, backward, finite
-gradient checks, clipping and AdamW update 8,716,288 parameters. Original vision,
-mergers and language weights remain frozen and byte-hashed before/after. Accumulation
-normalizes by actual supervised-token counts, including incomplete epoch groups.
-
-The default config fixes five updates and final-checkpoint selection. Adapter-only
-save is followed by a fresh interpreter loading the base plus adapter, verifying saved
-tensor checksums and measuring final losses/test generation. Validation is eval/no-grad;
-test generation gets no reference answer. `vlm_adapter` and `infer --adapter-path`
-check base revision, harness identity and image-bound compatibility and record adapter
-provenance. No backend/precision fallback occurs silently.
-
-`evaluate` preserves invalid raw predictions and reports strict syntax, Schema3,
-references/evidence, suitability/change agreement, multi-label change metrics, tokens
-and latency. Human semantic fields remain null. Each unique ignored run contains
-config, dataset/model provenance, audits, per-update metrics, adapter, predictions,
-initial/final losses, evaluation, report and plot. No full model is copied.
-See [training.md](docs/training.md) and [training_contract.md](docs/training_contract.md).
-Larger benchmarks, teacher scaling, CUDA, deployment, Actions and vLLM remain future work.
-
-## Verified milestone boundary
-
-The user personally tested and accepted the visualization UI and frozen Schema 3 contract.
-Episode016 passed 144 regression tests; Episode017 adds active-selection
-and benchmark coverage. Official run
-`20261224T003420.732021Z-3fc0a96d` completed five MPS FP32 updates on the approved
-1/1/1 split. Real assistant-only masks, finite gradients, changed LoRA factors, all
-625 frozen parameter checksums, adapter save/fresh reload, validation and both test
-generation paths pass. Train/validation CE fell from 1.213842/1.534819 to
-0.792093/1.208952. The adapted answer passes Schema 3 but predicts vegetation instead
-of the reviewed weather/lighting change. This demonstrates mechanics and improved
-structural compliance on one example, with no generalization evidence.
-
-The next milestone is 100 approved training, 20 validation and 20 test examples with
-physical-location-disjoint partitions, followed by larger local SFT. Training Plan V4
-governs current planning. Preparation and
-that larger 2B experiment remain future work; the T0 artifacts and approved data are
-preserved. Closure inspects saved evidence without rerunning training or inference.
+All paths resolve relative to `--data-root` / `VLM_DATA_DIR`. Photographs, approvals, frozen
+snapshots, raw inference/benchmark artifacts, adapters and local technical PDFs are excluded
+from Git. Public documentation assets contain only verified measurements and specifically
+attributed, redistribution-eligible visual excerpts. [Operational guide](docs/user_guide.md).

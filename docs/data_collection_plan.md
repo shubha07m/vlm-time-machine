@@ -1,4 +1,4 @@
-# Collection plan and fixed-pilot record
+# Collection implementation and fixed-pilot record
 
 > Source research and historical collection design are preserved here. Current commands
 > and environment setup live in the [user guide](user_guide.md).
@@ -78,12 +78,9 @@ rejections. LOC excluded ambiguous years and reached its catalogue/candidate bou
 NPS remains limited to supported published repeat-photo blocks. These constraints
 were respected; no unrelated images were added to fill the request.
 
-Future geographical-proximity metadata needs reliable coordinates and a distinction
-between site and photograph locations. Proximity does not establish visual overlap.
-Retain imperfect comparisons for uncertainty-aware reasoning and possible training
-under the existing approval gates; this is a future direction, not implemented analysis.
+Site coordinates do not establish photograph location or visual overlap.
 
-## Fixed-pilot targets (collection only)
+## Executed fixed-pilot configuration (collection only)
 
 | Source / priority | Locations and observations | Retrieval / constraints |
 | --- | --- | --- |

@@ -12,12 +12,12 @@ conda activate vlm-time-machine
 One local environment supports collection, inference, UI, approved SFT conversion
 and local training/evaluation. Pins include Python 3.12.12, PyTorch 2.9.1,
 Transformers 4.57.3, Pillow 12.0.0, Gradio 6.16.0, PEFT 0.18.0 and Accelerate
-1.12.0. Apple MPS FP32 LoRA forward/backward/update, adapter reload and generation
+1.12.0. Apple MPS FP32/BF16 LoRA, checkpointing, full training, adapter reload and generation
 are verified; CUDA execution remains unverified. The older environment specifications
 are retained for historical rollback only.
 
 A fresh clone contains code/configuration/docs, **not** the Git-ignored photographs,
-analyses, approvals or model cache. Clone the `dev` branch into `vlm-time-machine`,
+analyses, approvals or model cache. Clone the repository into `vlm-time-machine`,
 then run the setup commands from the repository root. With an authorized existing
 collection, transfer the entire `data/` tree and run the UI; no model checkpoint is
 needed for playback. Without a collection, the app shows an empty state. Collection
@@ -157,7 +157,8 @@ are not automatically retried. Historical coverage is not current Schema 3 cover
 python scripts/review_sft.py
 ```
 
-Open **http://127.0.0.1:7861**. The three T0 examples have been personally approved and exported.
+Open **http://127.0.0.1:7861**. The active pool has 180 candidates; 61 approvals export
+40 train / 10 validation / 11 test examples. The three T0 approvals remain intact.
 Review one image pair and its proposed answer at a time. Use partition/location/status
 filters, Previous/Next, and the expandable target/evidence/provenance details. Set your
 reviewer name and intended use once. **Approve & authorize use** validates the exact
@@ -184,12 +185,11 @@ data/training/review/current/
   test.jsonl
 ```
 
-Counts show whether at least one example is exported in each T0 partition. The current
-exports contain one train, one validation and one test example. Approval never launches training. The `current` symlink
+Counts reflect approved exports: currently 40 train, 10 validation and 11 test examples. Approval never launches training. The `current` symlink
 switches atomically; `versions/` retains current and previous snapshots for recovery.
 Use the complete data root when relocating; image references remain data-root relative.
 
-Prepare future two-image candidates without manual approval-file editing:
+Import eligible two-image candidates without manual approval-file editing:
 
 ```sh
 python scripts/review_sft.py --import-result data/inference/RESULT.json \
@@ -209,32 +209,33 @@ Mac/Linux application, not a shared authenticated service. Export validation est
 structure, provenance and approval, not factual truth. Local training follows the
 [training contract amendment](training_contract.md).
 
-## Local multimodal LoRA
+## Train and evaluate
+
+The completed five-epoch experiments use the frozen 40/10/10 snapshot and original
+pinned Qwen3-VL-2B checkpoint. Existing model cache, images and approved provenance
+are prerequisites; a fresh clone cannot reconstruct private targets. All real study
+runs use AMP off. Close unrelated accelerator jobs and retain the configured guards.
 
 ```sh
-conda activate vlm-time-machine
-python scripts/train_sft.py --config configs/sft_debug.json
+# Model-free validation of the frozen dataset and 50-update schedule.
+python scripts/train_sft.py --config configs/sft_memory_experiment.json --check-data
+# Reproduce the completed BF16 + gradient-checkpointing configuration.
+python scripts/train_sft.py --config configs/sft_memory_experiment.json --set dtype=bfloat16
 ```
 
-This launches the official T0: validate/freeze the existing approved 1/1/1 exports,
-load the pinned cached Qwen3-VL-2B student, audit assistant-only masks, measure initial
-losses and base test generation, perform exactly five train-only LoRA updates, save
-the adapter, reload it in a fresh process, then measure final losses and adapted test
-generation. Evaluation, raw predictions, provenance, metrics, report and loss plot
-go into a unique Git-ignored `data/training/runs/<UTC timestamp>-<id>/` directory.
+Training automatically freezes a new snapshot, measures baseline losses/predictions,
+executes five epochs, saves adapters and validation losses per epoch, verifies frozen
+weights and reloads the final adapter in a fresh process for evaluation. Artifacts go
+under `data/training/runs/<timestamp>-<id>/`; previous runs are never overwritten.
+Epoch 5 is primary. BF16 E4 and FP32 E3 were separately selected by validation loss.
+The [training guide](training.md) contains A–D diagnostic commands, FP32 comparison,
+masking/tensor details and measured memory/runtime. CUDA and real-model AMP are unverified.
 
-No manual dataset preparation is needed. The completed official MPS FP32 run targeted
-196 language projections and 8,716,288 trainable parameters; all original weights
-stayed unchanged and fresh-process adapter reload passed. Train/validation loss fell
-from 1.213842/1.534819 to 0.792093/1.208952. The held-out adapted answer gained strict
-Schema 3 compliance but still predicted the wrong change type. One test example cannot
-establish generalization; human semantic metrics remain unscored. The command above
-starts a new independent run; closure did not rerun training or inference.
+The original `configs/sft_local.json` consumes all approved active exports dynamically;
+`configs/sft_debug.json` is the historical T0 reference and `sft_local_40.json` is the
+original FP32 experiment baseline. The original unoptimized 40/10/10 run was killed;
+its configuration and artifacts remain preserved, not the recommended usage command.
 
-Next milestone: **100 training, 20 validation and 20 test examples**, with approved
-supervision and physical-location-disjoint partitions, followed by larger local SFT.
-This dataset and experiment are planned, not completed. See [training.md](training.md)
-for the official measurements, tensor shapes, loss mechanics and evaluation commands.
 
 ## Data and verification
 
@@ -253,12 +254,12 @@ Transfer the entire data root; paths also support `VLM_DATA_DIR`. Everything und
 python -m unittest discover -s tests -q
 ```
 
-Run the complete offline regression suite after implementation changes. Episode-specific
+Run the complete offline regression suite after implementation changes. Historical
 counts and integrity inventories are preserved in PROGRESS.md.
 The visualization UI and frozen Schema 3 contract have been personally tested and accepted
-by the user; the three T0 targets and scoped image-use authorizations are now approved.
+by the user; the 61 current approvals include all three original T0 targets.
 
-See [ARCHITECTURE.md](../ARCHITECTURE.md) for interfaces and the complete output example,
+See [ARCHITECTURE.md](../ARCHITECTURE.md) for interfaces and the output contract,
 and [PROGRESS.md](../PROGRESS.md) for measured outcomes and limitations.
 
 ## Saved-result evaluation and retrospective analysis
@@ -271,7 +272,7 @@ python scripts/evaluate.py --predictions data/training/runs/RUN/base_predictions
 python scripts/inference_benchmark.py
 ```
 
-Use the exact prediction filename from the selected run (see [training artifacts](training.md#evaluation-and-artifacts)).
+Use the exact prediction filename from the selected run (see [training artifacts](training.md#sustained-five-epoch-results)).
 The benchmark requires both original campaign ledgers and their nominated result/image
 files. It writes `data/benchmarks/schema-optimization.json`; optional `--plots DIR`
 regenerates figures. A fresh clone alone cannot reproduce private raw-data measurements.
@@ -289,11 +290,27 @@ regenerates figures. A fresh clone alone cannot reproduce private raw-data measu
   fall back to another schema. Unknown/overlapping dates are not an established order.
 - Inference/training need their pinned Hugging Face cached checkpoint. `--local-files-only`
   fails visibly if missing. UI and saved-result evaluation do not need model weights.
-- The local student is 2B / MPS / FP32. Keep the projected 10 GiB free-space reserve.
-  A backend/precision change must be explicit and reverified; no silent CPU fallback.
+- The verified student is 2B / MPS with FP32 or BF16 loading and checkpointing. The
+  controlled config enforces 40 GiB starting disk, 15 GiB running disk and 8 GiB
+  available RAM. A precision/backend change is explicit; there is no silent fallback.
 - An expired approval, changed source/target bytes or physical split conflict blocks
   export/training. Resolve it in the existing reviewer; never edit approval hashes.
-- `configs/sft_debug.json` starts another five-update T0, not the planned larger L1 run.
-  The 100/20/20 dataset and L1 epoch/checkpoint workflow are not prepared yet.
+- `configs/sft_debug.json` uses five updates on current exports. Use `configs/sft_local.json`
+  for five epochs on all approved examples; review pending candidates first.
 - Port occupied: use `python scripts/app.py --port 7862`. These are trusted local
   applications bound to loopback, not deployed authenticated services.
+
+
+## Saved model comparison and unified evaluation
+
+Launch `python scripts/app.py` and open **Model comparison** to browse saved predictions,
+original dates, strict/normalized status, optional reference annotations and the aggregate
+report. Selection never launches inference. Human semantic scores are saved separately
+from training approvals. The [evaluation guide](evaluation.md) documents registry selection,
+sequential benchmark execution, safe resume, report-only regeneration and metric denominators.
+
+
+The campaign CLI requires `--campaign NAME` even for help; use
+`python scripts/infer_campaign.py --campaign HELP_ONLY --help` to inspect inherited
+inference options without creating a campaign. Bare `--help` currently reports the
+missing campaign argument. This is a CLI usability limitation, not an inference failure.

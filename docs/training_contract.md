@@ -1,11 +1,8 @@
 # Active supervision and training contract
 
-The active contract is **temporal-v4 / generated Schema 3 / result envelope 4**,
-with unchanged **calendar-v1** arithmetic. Training Plan **V4** supersedes V3.1 for
-current planning; internal PDFs remain unchanged and Git-ignored. This document
-owns supervision requirements; [training.md](training.md) describes implemented
-mechanics and measured T0 results. The next target is **100 train / 20 validation /
-20 test** approved examples, using the **2B student**. Preparation is not complete.
+The authoritative contract is **temporal-v4 / generated Schema 3 / result envelope 4**,
+with unchanged **calendar-v1** arithmetic. This document owns supervision safeguards;
+[training.md](training.md) documents completed mechanics and experiments.
 
 ## Target and exact input
 
@@ -31,17 +28,18 @@ rights approval, review identity, source-result bytes and model/harness/profile 
 Model-specific tokenization and tensors belong to the student processor. Preserve current
 image bounds65,536–262,144, RGB handling and resize policy. Never supervise canonical UI IDs.
 
-## Fixed T0 scope and mechanics
+## Historical T0 scope and mechanics
 
 - Train: Harvard Forest,2026-03-15→2026-06-15.
 - Validation: Acadia,2007-03-21→2007-03-22.
 - Test: admixpasture,2021-03-12→2021-03-13.
 
 The exact approved records are exported under `data/training/review/current/`;
-each split contains one personally approved example. The original Schema 3 packet
-under `data/training/t0_review/schema3/` is provenance, not the active export.
+at T0 execution each split contained one personally approved example. New human approvals
+now expand these exports; original T0 targets and historical snapshots remain intact.
+The original Schema 3 packet under `data/training/t0_review/schema3/` is provenance, not the active export.
 Reserve each whole physical location to its partition; no related observation,
-alias or duplicate image may cross splits. Future imports start pending until an
+alias or duplicate image may cross splits. New imports start pending until an
 explicit target review and scoped image-use approval. The existing reviewer records
 that approval and invokes the converter; it neither changes collection rights nor
 starts training. T0's three provider-related examples test mechanics, not generalization.
@@ -59,7 +57,7 @@ LR1e-4, weight decay0, clip1.0. Assistant-only next-token cross-entropy supervis
 and intended terminator; mask system/user, image/padding tokens and template headers.
 Assert exact student inference-prefix parity, actual image tensors and mask boundaries;
 account for model-internal causal shifting. The inspected template lacks automatic
-generation-span annotations, so verify masks explicitly. No quantization initially.
+generation-span annotations, so verify masks explicitly. No quantization is used.
 
 Measure initial train/validation loss; generate base test prediction; run five train-only
 updates with finite-gradient/parameter-delta/frozen-weight checks; save adapter only;
@@ -68,7 +66,7 @@ Validation uses eval/no-grad, never optimizer updates. Test inputs/reference can
 training, hyperparameters or checkpoint selection. Final update5 is predetermined.
 Valid output or loss improvement is not a mechanical acceptance requirement.
 
-## Basic evaluation, then broader evaluation
+## Evaluation and approved exports
 
 The reusable `scripts/evaluate.py` runner is implemented and verified. Base and adapter use
 identical images, prompt, processing, revision, backend/dtype and generation settings.
@@ -85,19 +83,27 @@ attempts rather than hiding failures. No transformation_type accuracy remains.
 Human rubric: evidence grounding, temporal appropriateness, caption/interpretation
 consistency, unsupported causal claims and appropriate abstention. Missing semantic
 judgments remain explicitly unscored/null. Structural checks do not establish visual
-truth. Later counterfactual-duration diagnostics keep pixels fixed while consistently
-changing hypothetical dates and every derived field, separate from original provenance.
-Do not require a classification switch or claim improvement from three samples.
+truth. The unified evaluator keeps strict and normalized scoring separate; see
+[evaluation.md](evaluation.md) for denominators and the semantic rubric.
 
 Maintain a projected 10 GiB disk reserve and verify actual training memory; FP32
 base size is not total training memory. Use the pinned unified local environment.
-Do not silently change backend or precision. Larger-model training and RunPod are
-deferred. The next episode prepares 100/20/20 using the existing reviewer and converter;
-it does not introduce a second annotation tool. Keep Harvard in train, Acadia in
-validation and admixpasture in test if retained. Prefer fresh test pairs for L1 and
-disclose any reuse of the already inspected T0 test example.
+Do not silently change backend or precision. The controlled full runs use additional
+40 GiB starting / 15 GiB running disk and 8 GiB available-RAM safeguards.
 
-V4's proposed L1 schedule (five epochs, accumulation four, epoch adapters) remains
-planning: the current trainer implements configured optimizer updates, not the entire
-planned epoch/checkpoint workflow. Freeze the larger experiment and implement/verify
-any required changes before launch. Preserve every prior target, approval and run.
+The existing review pool has 180 converter-eligible candidates, partitioned 126/26/28
+by physical location. At the documented snapshot, 61 are approved and exported 40/10/11;
+119 remain pending, none rejected. Every approved eligible example exports; there is no
+reserve cap. Harvard remains train, Acadia validation and admixpasture test. Ten derived
+cross-sequence results are ineligible under the unchanged registered-sequence gate.
+The inspected T0 test pair remains approved but is excluded from the completed 40/10/10
+experiment snapshot. It is not removed from active review or historical records.
+
+`configs/sft_local.json` implements five epochs, accumulation four, dropout 0.05 and
+weight decay 0.01. Actual approved training size determines `5 × ceil(N / 4)` updates.
+Every epoch evaluates loss and saves an adapter. Final epoch is the primary endpoint;
+validation-selected checkpoints are explicitly distinguished in evaluation. All partitions
+must be nonempty and pass existing provenance, rights and leakage checks. Training freezes
+exact approved exports automatically; pending/rejected candidates cannot enter the snapshot.
+The completed FP32/BF16 40/10/10 runs retain the same target/prompt contract, with actual
+memory/precision configuration documented in [training.md](training.md).

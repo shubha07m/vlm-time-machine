@@ -82,14 +82,16 @@ def summarize(rows):
     out = dict(attempts=n, valid=len(valid), invalid=n-len(valid), semantic_scored=0,
                runtime_errors=sum(bool(r.get('runtime_error')) for r in rows),
                denominator_policy='Validity and agreement rates include every attempt; invalid outputs count as disagreement. '
-               'Multi-label macro F1 is conditional on valid outputs; invalid attempts remain explicit. '
+               'Multi-label macro precision/recall/F1 are conditional on valid outputs; invalid attempts remain explicit. '
                'Both label sets empty scores 1; only one empty scores 0. Human fields remain null until reviewed.')
     for key in ('json_valid','schema_valid','image_references_valid','evidence_structure_valid'):
         out[key+'_rate'] = sum(r[key] for r in rows)/n
     out['suitability_all_attempt_accuracy'] = sum(r['suitability_agreement'] is True for r in rows)/n
     out['change_presence_all_attempt_accuracy'] = sum(r['change_presence_agreement'] is True for r in rows)/n
     out['change_types_exact_all_attempt_accuracy'] = sum(r['change_types']['exact_match'] is True for r in rows)/n
-    out['change_types_valid_macro_f1'] = sum(r['change_types']['f1'] for r in valid)/len(valid) if valid else None
+    for metric in ('precision','recall','f1'):
+        out['change_types_valid_macro_'+metric] = sum(r['change_types'][metric] for r in valid)/len(valid) if valid else None
+    out['change_types_scored_attempts'] = len(valid)
     out['change_types_counts'] = {k:sum(r['change_types'][k] for r in valid) for k in ('tp','fp','fn')}
     for key in ('input_tokens','generated_tokens','inference_seconds'):
         values = [r[key] for r in rows if isinstance(r.get(key), (float,int))]
@@ -99,11 +101,12 @@ def summarize(rows):
     return out
 
 
-def generate_predictions(adapter, examples, root, output):
+def generate_predictions(adapter, examples, root, output, before_example=None, after_example=None):
     rows = []
     adapter.model.eval()
     with Path(output).open('x') as stream:
-        for example in examples:
+        for index, example in enumerate(examples):
+            if before_example:before_example(index)
             messages = input_messages(example, root)
             try:
                 raw, stats = adapter.generate(messages)
@@ -112,6 +115,7 @@ def generate_predictions(adapter, examples, root, output):
             row = score_prediction(raw, example, stats)
             row.update(image_ids=example['image_ids'], physical_location_id=example['physical_location_id'])
             stream.write(json.dumps(row, ensure_ascii=False, allow_nan=False)+'\n'); stream.flush()
+            if after_example:after_example(index,row)
             rows.append(row)
     return summarize(rows)
 

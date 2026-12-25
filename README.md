@@ -2,107 +2,89 @@
 
 ### Down the Live Memory Lane
 
-**See how real places change over time—with dated photographs and AI-generated visual explanations.**
+VLM Time Machine analyzes how real-world scenes evolve across time by combining dated photographs, visual evidence and chronological context to produce structured change descriptions.
 
-[Explore the app](#quick-start) · [Measured results](docs/inference_benchmark.md) · [User guide](docs/user_guide.md) · [Engineering history](PROGRESS.md)
+[Quick start](#quick-start) · [Results](#results) · [Architecture](ARCHITECTURE.md) · [Documentation](#documentation)
 
-![Actual Harvard Forest application: chronological playback, dated photographs and before/after comparison](docs/assets/time-machine.gif)
+[![Explore Piegan Glacier in the actual application, then compare the saved BF16 E4 student prediction](docs/assets/glacier-demo.gif)](docs/assets/glacier-demo.png)
 
-*Harvard Forest, March–June 2024 · 17-second actual-browser demonstration with saved AI explanations.*
-[Static view](docs/assets/time-machine.png) · [Image credits and capture details](docs/showcase.md)
+*Piegan Glacier, 2015 → 2025. Actual photograph slider followed by saved BF16 E4 student / teacher predictions. AI-generated descriptions are unverified; vegetation labels are questionable. Photographs: USGS McKeon / NPS Lombardi, U.S. public domain. [Static view, sources and capture details](docs/showcase.md).*
 
-## Explore a place through time
+Explore chronological photographs, compare before/after views, and read explanations grounded in recorded dates. Playback and model comparison use saved results **without loading a VLM**. Environmental and glacier monitoring, seasonal vegetation assessment, urban change and longitudinal scientific observations are potential applications—not validated domain-general capabilities.
 
-- **Follow the photographs.** Browse dated observations, thumbnails and chronological playback.
-- **Compare visible changes.** Drag between two views; inspect evidence and comparison limitations.
-- **Put changes in context.** Recorded dates and computed intervals inform the model's explanation.
-- **Play it locally.** The application reads saved analyses—ordinary playback loads no VLM.
+## Engineering highlights
 
-The collection spans seasonal forests, environmental observations, glaciers and landmarks.
-These are real examples, not evidence of domain-general expertise. AI explanations can be wrong;
-uncertainty and source attribution remain visible.
+- **Multimodal post-training:** Human-reviewed temporal supervision, assistant-only loss masking and Qwen3-VL-2B LoRA adaptation: **8,716,288 trainable parameters**, verified frozen weights and fresh-process reload. Validation selected BF16 epoch 4.
+- **Memory-efficient local training:** Controlled precision/checkpointing experiments, isolated execution and resource safeguards enabled **five epochs / 50 updates on Apple M4 Max, 64 GB**. BF16 loading remained separate from AMP, which was off.
+- **Reproducible evaluation:** Configuration-driven six-model benchmarking, provenance-aware prediction caching, standard classification metrics, offline reporting and interactive comparison: **60 completed attempts, zero runtime errors**.
 
-## Measured engineering results
+## Results
 
-| Evidence | Verified result | What it establishes |
-| :--- | :--- | :--- |
-| **Matched inference, 201 pairs** | Mean generation **35.65 → 16.94 s**; output **528.00 → 261.31 tokens** | 52.5% lower latency, 50.5% fewer generated tokens |
-| **Structural reliability, same 201 pairs** | **143 → 190** schema-valid responses; **58 → 11** failures | 81.0% lower failure rate; includes invalid outputs |
-| **Original matched pilot, 3 pairs** | **40.66 → 15.28 s**, **589.67 → 256.33 tokens** | Small controlled-input efficiency check |
-| **Collection-wide campaigns** | Schema 2: **129/187** valid; Schema 3: **187/198** valid | Separate operational populations; 69.0% → 94.4% validity |
-| **Current product collection** | **234 photographs · 25 places · 190/209** analyzed transitions | Schema 3 only; 11 invalid and 8 chronology-unresolved |
-| **Local multimodal LoRA T0** | **2B student · 5 MPS FP32 updates · 8,716,288 trainable parameters** | Real updates, frozen-weight integrity and fresh-process adapter reload |
+<picture>
+  <source media="(max-width: 600px)" srcset="docs/assets/training-memory-mobile.svg">
+  <img src="docs/assets/training-memory.svg" alt="Four matched single-update memory measurements; combined reduction 85.7%">
+</picture>
 
-**[Read the reproducible inference benchmark →](docs/inference_benchmark.md)**
+<picture>
+  <source media="(max-width: 600px)" srcset="docs/assets/training-convergence-mobile.svg">
+  <img src="docs/assets/training-convergence.svg" alt="BF16 training and validation losses from the original base through five epochs">
+</picture>
 
-The matched comparison uses the same recorded checkpoint, image identities/checksums,
-context and generation settings. Prompt instructions and output contract changed together.
-It is retrospective, includes reused attempts, and is not a semantic-quality evaluation.
+The collection contains **234 photographs across 25 places**, with **190/209 structurally valid Schema 3 transitions**. An independent [inference-optimization study](docs/inference_benchmark.md), conducted before model fine-tuning, found **52.5% lower mean generation latency** across 201 matched pairs. Prompt and output contract changed together; this is separate from SFT.
 
-T0 improved structural compliance on its one held-out answer, but still predicted the
-wrong change type. Its 1/1/1 split establishes working training mechanics, **not generalization**.
-[Training measurements and implementation](docs/training.md).
+### Common-BF16 model benchmark
 
-## How it works
+| Metric | Base 2B | BF16 SFT E4 | Teacher 4B |
+|---|---:|---:|---:|
+| Strict Schema 3 validity | 0% | 90% | 80% |
+| Normalized Schema 3 validity | 70% | 90% | 80% |
+| Change-presence accuracy | 50% | 80% | 70% |
+| Exact change-type agreement | 0% | 60% | 60% |
+| Change-type micro F1 | 0.105 | 0.500 | 0.762 |
+| Change-type class-macro F1 | 0.061 | 0.333 | 0.528 |
+| Mean inference latency | 7.94 s | 10.75 s | 17.93 s |
 
-```mermaid
-flowchart TB
-  subgraph product[Explore]
-    direction LR
-    P[Photographs + capture metadata] --> T[Temporal context]
-    T --> V[Saved VLM analysis]
-    V --> U[Interactive Time Machine]
-  end
-  subgraph learning[Review and learn]
-    direction LR
-    R[Human review + approval] --> L[Multimodal LoRA SFT]
-    L --> E[Validation + evaluation]
-  end
-  product --> learning
-```
+Classification uses **normalized all-attempt** scoring: normalization removes only enclosing Markdown fences and whitespace; strict scoring leaves responses unchanged.
 
-The application computes calendar arithmetic; the model interprets visible evidence.
-A strict output contract links each explanation to its ordered photograph pair.
-Invalid or missing analysis leaves the photographs available, with an explicit unavailable state.
+<picture>
+  <source media="(max-width: 600px)" srcset="docs/assets/quality-latency-mobile.svg">
+  <img src="docs/assets/quality-latency.svg" alt="Normalized exact change-type agreement versus measured mean inference latency">
+</picture>
+
+The teacher retains higher micro and class-macro F1. This benchmark has **ten partially inspected, location-disjoint examples**; human semantic scoring remains incomplete. Formatting, loss and label agreement do not establish improved general visual or temporal reasoning. [Complete six-model results and metric definitions →](docs/evaluation.md)
+
+### One qualitative comparison
+
+<picture>
+  <source media="(max-width: 600px)" srcset="docs/assets/glacier-model-comparison-mobile.png">
+  <img src="docs/assets/glacier-model-comparison.png" alt="Actual glacier photographs and verbatim caption excerpts from three models">
+</picture>
+
+*One selected case, not a representative performance claim. Better formatting does not make every observation correct. [Prediction provenance and limitations](docs/showcase.md).*
 
 ## Quick start
 
-**Fresh clone:** code and documentation are included; datasets, saved analyses and model weights are not.
-From the repository root:
+From a fresh clone:
 
 ```sh
+git clone --branch dev https://github.com/shubha07m/vlm-time-machine.git
+cd vlm-time-machine
 conda env create -f environment-local.yml
 conda activate vlm-time-machine
+python scripts/app.py --port 7860
 ```
 
-**With an existing authorized collection** at `data/`:
-
-```sh
-python scripts/app.py
-```
-
-Open **http://127.0.0.1:7860**. Choose a place, press **Play**, or select **Compare**.
-For data elsewhere, add `--data-root /absolute/path/to/data`. An empty clone shows an empty state.
-See the [user guide](docs/user_guide.md) for collection prerequisites, installation, inference,
-review, training and troubleshooting. No model download is needed to play existing results.
+Open **http://127.0.0.1:7860**. Use **Time Machine** for playback or **Model comparison** for compatible saved benchmarks. The clone contains code and documentation, **not private datasets, cached weights, adapters or evaluation artifacts**. Without supplied data the application shows an empty state. An authorized collection can be selected with `--data-root /path/to/data`; saved-result browsing needs no model checkpoint.
 
 ## Documentation
 
-| Start here | Read next |
-| :--- | :--- |
-| [User guide](docs/user_guide.md) | Setup, data paths and exact operational commands |
-| [Architecture](ARCHITECTURE.md) | Implemented modules, interfaces, contracts and data flow |
-| [Inference benchmark](docs/inference_benchmark.md) | Matched comparisons, failure cases, plots and reproduction |
-| [Local SFT](docs/training.md) | Tensors, loss masks, LoRA, T0 measurements and evaluation |
-| [Training contract](docs/training_contract.md) | Authoritative supervision and partition requirements |
-| [Progress log](PROGRESS.md) | Complete chronology, experiments, failures and decisions |
-| [Sources and provenance](docs/data_source_validation.md) | Collection research, rights and limitations |
+| Guide | Contents |
+|---|---|
+| [User guide](docs/user_guide.md) | Setup, collection, inference, reviewer, training and application commands |
+| [Architecture](ARCHITECTURE.md) | Data flow, module boundaries, provenance and execution lifecycle |
+| [Training](docs/training.md) · [Contract](docs/training_contract.md) | Completed optimization/SFT study; input, masking and approval safeguards |
+| [Evaluation](docs/evaluation.md) | Registry, metrics, six-model results, report reproduction and comparison UI |
+| [Inference benchmark](docs/inference_benchmark.md) | Separate 201-pair schema-optimization experiment |
+| [Engineering history](PROGRESS.md) · [Visual credits](docs/showcase.md) | Completed experiments, failures, evidence and attribution |
 
-## Project status
-
-**Implemented and verified:** local interactive exploration, Schema 3 collection-wide inference,
-standalone supervision review, explicit PyTorch/PEFT multimodal SFT and basic evaluation.
-
-**Next:** prepare **100 training / 20 validation / 20 test** approved examples with disjoint
-physical locations, then larger local SFT using the **2B student**. The expanded dataset and
-experiment are not complete. Larger-model training and RunPod are deferred.
+Verified on local Apple MPS; CUDA compatibility is unverified. Results use a small dataset and one seed. Copyright © 2026 Shubhabrata Mukherjee, original project code and documentation. Third-party assets retain their own rights. [Authorship and license status](AUTHORSHIP.md).

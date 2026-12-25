@@ -221,3 +221,13 @@ Schema-specific validators enforce different contracts. The prompts are intentio
 different, historical hardware telemetry is incomplete, and reused outputs are selected
 for prior validity. The 185-pair sensitivity analysis addresses reuse, not every confound.
 The evidence supports cheaper saved generation and better structural compliance here.
+
+
+## Relationship to the SFT benchmark
+
+This study compares output contracts on **201 retrospective matched 4B image pairs**
+and separately reports collection-campaign operations. Its historical FP16 inference
+and prompt/contract changes are distinct from the ten-example, common-BF16
+[post-training model comparison](evaluation.md). Neither population is pooled with the
+other. The 201-pair counts and all plotted values were reproduced from saved artifacts
+during the documentation audit; no inference was rerun.

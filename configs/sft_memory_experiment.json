@@ -1,0 +1,63 @@
+{
+  "model_id": "Qwen/Qwen3-VL-2B-Instruct",
+  "revision": "89644892e4d85e24eaac8bacfd4f463576704203",
+  "device": "mps",
+  "dtype": "float32",
+  "cache_dir": null,
+  "local_files_only": true,
+  "attention": "sdpa",
+  "min_pixels": 65536,
+  "max_pixels": 262144,
+  "max_new_tokens": 1800,
+  "do_sample": false,
+  "temperature": 0.7,
+  "top_p": 0.8,
+  "use_cache": true,
+  "seed": 42,
+  "data_root": "data",
+  "datasets": {
+    "train": "training/experiments/local_40_20261225T073727.815935Z/train.jsonl",
+    "validation": "training/experiments/local_40_20261225T073727.815935Z/validation.jsonl",
+    "test": "training/experiments/local_40_20261225T073727.815935Z/test.jsonl"
+  },
+  "output_dir": "training/runs",
+  "rank": 8,
+  "alpha": 16,
+  "lora_dropout": 0.05,
+  "micro_batch_size": 1,
+  "gradient_accumulation": 4,
+  "learning_rate": 0.0001,
+  "weight_decay": 0.01,
+  "max_grad_norm": 1.0,
+  "gradient_checkpointing": true,
+  "expected_target_modules": 196,
+  "expected_trainable_parameters": 8716288,
+  "disk_reserve_gib": 10,
+  "artifact_budget_gib": 1,
+  "epochs": 5,
+  "expected_datasets": {
+    "train": {
+      "count": 40,
+      "sha256": "63e703d15da07f5f6f05035dd60c06247ccc05d7ab5e9e0f2deae215c202dec3"
+    },
+    "validation": {
+      "count": 10,
+      "sha256": "b5bef21db03599ffd3add3b4ee7f92911fbb130cac84a137dd086c9a1a7e9d53"
+    },
+    "test": {
+      "count": 10,
+      "sha256": "f01af5450a576a8bca7bd7b5825f9bdffc8851acecfed24a53dbf95566817c6d"
+    }
+  },
+  "isolate_training_process": true,
+  "clear_device_cache": true,
+  "mixed_precision": "off",
+  "persistent_memory_logging": true,
+  "resource_guard": true,
+  "min_start_disk_gib": 40,
+  "min_free_disk_gib": 15,
+  "min_available_ram_gib": 8,
+  "memory_sample_interval_seconds": 0.1,
+  "mps_high_watermark_ratio": 0.8,
+  "mps_low_watermark_ratio": 0.7
+}

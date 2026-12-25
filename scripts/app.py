@@ -412,7 +412,7 @@ def build_app(data_root, seconds=3.5, fade=1.0):
     condition = preferred_condition(initial, selected)
     css = '''.gradio-container {max-width:1440px!important;background:#f6f4ee!important; padding:clamp(12px,2vw,28px)!important}
     .gradio-container .main {padding:0!important} #viewer .html-container {padding:0!important}
-    body {background:#f6f4ee} footer {display:none!important} #masthead {border-bottom:1px solid #d7dbd2;padding:0 0 22px;margin-bottom:10px}
+    body {background:#f6f4ee} .prediction {padding:18px;border:1px solid #d7dbd2;border-radius:12px;background:white} .prediction h4 {margin-top:12px!important} .prediction pre,.benchmark-pair pre {white-space:pre-wrap;overflow-wrap:anywhere;font-size:12px} .prediction .error {color:#9a3732} .prediction .small,.benchmark-pair .small {font-size:12px;color:#60726a} footer {display:none!important} #masthead {border-bottom:1px solid #d7dbd2;padding:0 0 22px;margin-bottom:10px}
     #masthead p {color:#60726a;font-size:12px;letter-spacing:3px;text-transform:uppercase}
     #masthead h1 {font-family:Georgia,serif;font-size:clamp(29px,3vw,38px);letter-spacing:-1px;font-weight:normal;color:#173c32;margin:8px 0}
     #masthead span {color:#5f6d65;font-size:15px} #viewer {padding:0!important;border:0!important}
@@ -426,60 +426,64 @@ def build_app(data_root, seconds=3.5, fade=1.0):
     watch('value', measure); measure();'''
     with gr.Blocks(title='Down the Live Memory Lane', analytics_enabled=False) as demo:
         gr.HTML('<div id="masthead"><p>VLM Time Machine / Private collection</p><h1>Down the Live Memory Lane</h1><span>Real photographs. Familiar places. A different moment in time.</span></div>')
-        state = gr.State(initial)
-        with gr.Row():
-            location = gr.Dropdown(location_choices(initial, condition), value=physical,
-                                   label='Find a place · saved analysis coverage', filterable=True, scale=6, elem_id='location-select')
-            refresh = gr.Button('↻ Refresh collection', scale=1, elem_id='refresh-collection')
-        with gr.Accordion('Advanced · photograph groups and saved analysis', open=False):
-            sequence = gr.Dropdown(sequence_choices(initial, physical), value=selected, label='Internal photograph group',
-                                   filterable=True, elem_id='sequence-select')
-            analysis_choice = gr.Radio(CONDITIONS, value=condition, label='Use a saved explanation', elem_id='analysis-choice')
-            gr.Markdown('Context includes recorded dates and location. Timing adds a computed temporal summary. '
-                        'These options select existing results; no model runs here.')
-        notice = gr.Markdown(initial['notice'])
-        def show(catalog, chosen, option, physical=None):
-            if physical is not None:
-                chosen = select_sequence(catalog, physical, chosen)
-            if option not in [value for _, value in CONDITIONS]:
+        with gr.Tab('Time Machine'):
+            state = gr.State(initial)
+            with gr.Row():
+                location = gr.Dropdown(location_choices(initial, condition), value=physical,
+                                       label='Find a place · saved analysis coverage', filterable=True, scale=6, elem_id='location-select')
+                refresh = gr.Button('↻ Refresh collection', scale=1, elem_id='refresh-collection')
+            with gr.Accordion('Advanced · photograph groups and saved analysis', open=False):
+                sequence = gr.Dropdown(sequence_choices(initial, physical), value=selected, label='Internal photograph group',
+                                       filterable=True, elem_id='sequence-select')
+                analysis_choice = gr.Radio(CONDITIONS, value=condition, label='Use a saved explanation', elem_id='analysis-choice')
+                gr.Markdown('Context includes recorded dates and location. Timing adds a computed temporal summary. '
+                            'These options select existing results; no model runs here.')
+            notice = gr.Markdown(initial['notice'])
+            def show(catalog, chosen, option, physical=None):
+                if physical is not None:
+                    chosen = select_sequence(catalog, physical, chosen)
+                if option not in [value for _, value in CONDITIONS]:
+                    option = preferred_condition(catalog, chosen)
+                mode, profile = option.split(':')
+                return viewer_html(make_payload(data_root, catalog, chosen, mode, seconds, fade, profile))
+            viewer = gr.HTML(show(initial, selected, condition), elem_id='viewer', js_on_load=resize)
+            def choose_place(catalog, physical, previous):
+                choices = sequence_choices(catalog, physical)
+                chosen = select_sequence(catalog, physical, previous)
                 option = preferred_condition(catalog, chosen)
-            mode, profile = option.split(':')
-            return viewer_html(make_payload(data_root, catalog, chosen, mode, seconds, fade, profile))
-        viewer = gr.HTML(show(initial, selected, condition), elem_id='viewer', js_on_load=resize)
-        def choose_place(catalog, physical, previous):
-            choices = sequence_choices(catalog, physical)
-            chosen = select_sequence(catalog, physical, previous)
-            option = preferred_condition(catalog, chosen)
-            return (gr.Dropdown(choices=choices, value=chosen), gr.Radio(value=option), show(catalog, chosen, option),
-                    gr.Dropdown(choices=location_choices(catalog, option), value=physical))
-        def choose_sequence(catalog, physical, chosen):
-            chosen = select_sequence(catalog, physical, chosen)
-            option = preferred_condition(catalog, chosen)
-            return gr.Radio(value=option), show(catalog, chosen, option), gr.Dropdown(choices=location_choices(catalog, option), value=physical)
-        def choose_condition(catalog, chosen, option, physical):
-            if option not in dict((v, k) for k, v in CONDITIONS):
-                option = 'on:on'
-            return show(catalog, chosen, option, physical), gr.Dropdown(choices=location_choices(catalog, option), value=physical)
-        def reload(catalog, physical, chosen, option):
-            updated = read_catalog(data_root, catalog)
-            place_ids = [p['id'] for p in updated['locations']]
-            if physical not in place_ids:
-                physical = place_ids[0] if place_ids else None
-            choices = sequence_choices(updated, physical)
-            ids = [value for _, value in choices]
-            if chosen not in ids:
-                chosen = ids[0] if ids else None
-                option = preferred_condition(updated, chosen)
-            return (updated, gr.Dropdown(choices=location_choices(updated, option), value=physical),
-                    gr.Dropdown(choices=choices, value=chosen), gr.Radio(value=option), updated['notice'], show(updated, chosen, option))
-        # Queued values may belong to the previous dropdown choices. Validate against
-        # our catalog/place instead of Gradio's already-replaced component choices.
-        event = dict(concurrency_id='viewer', concurrency_limit=1, trigger_mode='always_last', preprocess=False)
-        location.input(choose_place, [state, location, sequence], [sequence, analysis_choice, viewer, location], **event)
-        sequence.input(choose_sequence, [state, location, sequence], [analysis_choice, viewer, location], **event)
-        analysis_choice.input(choose_condition, [state, sequence, analysis_choice, location], [viewer, location], **event)
-        refresh.click(reload, [state, location, sequence, analysis_choice],
-                      [state, location, sequence, analysis_choice, notice, viewer], concurrency_id='viewer', concurrency_limit=1, preprocess=False)
+                return (gr.Dropdown(choices=choices, value=chosen), gr.Radio(value=option), show(catalog, chosen, option),
+                        gr.Dropdown(choices=location_choices(catalog, option), value=physical))
+            def choose_sequence(catalog, physical, chosen):
+                chosen = select_sequence(catalog, physical, chosen)
+                option = preferred_condition(catalog, chosen)
+                return gr.Radio(value=option), show(catalog, chosen, option), gr.Dropdown(choices=location_choices(catalog, option), value=physical)
+            def choose_condition(catalog, chosen, option, physical):
+                if option not in dict((v, k) for k, v in CONDITIONS):
+                    option = 'on:on'
+                return show(catalog, chosen, option, physical), gr.Dropdown(choices=location_choices(catalog, option), value=physical)
+            def reload(catalog, physical, chosen, option):
+                updated = read_catalog(data_root, catalog)
+                place_ids = [p['id'] for p in updated['locations']]
+                if physical not in place_ids:
+                    physical = place_ids[0] if place_ids else None
+                choices = sequence_choices(updated, physical)
+                ids = [value for _, value in choices]
+                if chosen not in ids:
+                    chosen = ids[0] if ids else None
+                    option = preferred_condition(updated, chosen)
+                return (updated, gr.Dropdown(choices=location_choices(updated, option), value=physical),
+                        gr.Dropdown(choices=choices, value=chosen), gr.Radio(value=option), updated['notice'], show(updated, chosen, option))
+            # Queued values may belong to the previous dropdown choices. Validate against
+            # our catalog/place instead of Gradio's already-replaced component choices.
+            event = dict(concurrency_id='viewer', concurrency_limit=1, trigger_mode='always_last', preprocess=False)
+            location.input(choose_place, [state, location, sequence], [sequence, analysis_choice, viewer, location], **event)
+            sequence.input(choose_sequence, [state, location, sequence], [analysis_choice, viewer, location], **event)
+            analysis_choice.input(choose_condition, [state, sequence, analysis_choice, location], [viewer, location], **event)
+            refresh.click(reload, [state, location, sequence, analysis_choice],
+                          [state, location, sequence, analysis_choice, notice, viewer], concurrency_id='viewer', concurrency_limit=1, preprocess=False)
+        with gr.Tab('Model comparison'):
+            from scripts.benchmark_ui import build_tab
+            build_tab(data_root)
     return demo, css, gr.themes.Base(primary_hue='teal', neutral_hue='stone', font=['system-ui'])
 
 

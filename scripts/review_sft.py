@@ -9,6 +9,7 @@ import html
 import json
 import os
 from pathlib import Path
+import re
 import shutil
 import sys
 import tempfile
@@ -135,6 +136,45 @@ class ReviewStore:
                     'One exact assistant target is required')
             self.import_result(path, r['split'], assistant['content'][0]['text'])
 
+    def import_results(self, proposals):
+        """Atomic, converter-inspected bulk import; duplicates never replace decisions."""
+        with self.lock():
+            state = self.state()
+            original = copy.deepcopy(state)
+            seen = {}
+            for row in state['candidates']:
+                _, result = self.source(row)
+                pair = tuple(r['sha256'] for r in result['observations'])
+                seen[pair] = row['split']
+            for path, split in proposals:
+                require(split in SPLITS, 'Unknown partition')
+                path = within(self.root, Path(path).resolve())
+                raw = path.read_bytes(); result = json.loads(raw)
+                harness.result_harness(result)
+                require(len(result['image_ids']) == 2, 'Two-image candidates required')
+                _, _, manifest = result_registry(result, self.root)
+                rows = [next(r for r in manifest['images'] if r['id']==i) for i in result['image_ids']]
+                for image in rows:
+                    name = image['source']+':'+image['location_id']
+                    entry = dict(physical_location_id=manifest.get('physical_locations', {}).get(image['id']) or physical_location(image), split=split)
+                    require(name not in state['split_plan']['locations'] or state['split_plan']['locations'][name]==entry,
+                            'Location already assigned to another partition')
+                    state['split_plan']['locations'][name] = entry
+                inspected = sft.inspect_candidate(path, state['split_plan'], self.root, split=split)
+                pair = tuple(i['sha256'] for i in inspected['images'])
+                if pair in seen:
+                    require(seen[pair] == split, 'Equivalent image pair crosses partitions')
+                    continue
+                seen[pair] = split
+                state['candidates'].append(dict(id=digest(raw),source_result=dict(path=path.relative_to(self.root).as_posix(),sha256=digest(raw)),
+                    split=split,physical_location_id=inspected['physical_location_id'],location=result['location'].get('name') or inspected['physical_location_id'],
+                    target=result['raw_response'],status='pending',approval=None,marked_reviewed=None,blocker='',history=[]))
+            state['bulk_review'] = True
+            if state == original: return
+            # Retain the pre-bulk T0 snapshots intact, including their exact JSONLs.
+            state.setdefault('preserved_snapshots', sorted(p.name for p in self.versions.glob('snapshot-*')))
+            self.publish(state, strict={r['id'] for r in state['candidates'] if r['status']=='approved'})
+
     def approve(self, row, state, reviewer, purpose):
         """Build explicit scoped authorization only in response to a human approval action."""
         require(reviewer.strip() and purpose.strip(), 'Reviewer name and intended use are required')
@@ -197,6 +237,12 @@ class ReviewStore:
         try:
             split_path=folder/'split-plan.json';split_path.write_bytes(encoded(state['split_plan']))
             (folder/'reviews').mkdir();exports={s:[] for s in SPLITS}
+            previous_lines = {}
+            if previous:
+                for split in SPLITS:
+                    for line in (previous/(split+'.jsonl')).read_text().splitlines(keepends=True):
+                        example = json.loads(line)
+                        previous_lines[example['provenance']['source_result']['sha256']] = (example, line)
             for row in state['candidates']:
                 if row['status']!='approved':continue
                 try:
@@ -205,7 +251,15 @@ class ReviewStore:
                             row['approval']['target_sha256']==digest(row['target'].encode()),'Approved target checksum changed')
                     review_path=folder/'reviews'/f"{row['id']}.json";review_path.write_bytes(encoded(row['approval']))
                     example=sft.convert(source,review_path,split_path,self.root,split=row['split'])
-                    exports[row['split']].append(example)
+                    # Expanding the global split plan must not rewrite an unchanged
+                    # approved example's original embedded plan or JSONL bytes.
+                    old, old_line = previous_lines.get(row['id'], (None, None))
+                    comparable = copy.deepcopy(example)
+                    if old:
+                        for key in ('split_plan','split_plan_sha256'):
+                            comparable['provenance'][key] = old['provenance'][key]
+                    line = old_line if old == comparable else json.dumps(example,ensure_ascii=False,allow_nan=False)+'\n'
+                    exports[row['split']].append(line)
                 except (OSError,ValueError,KeyError,TypeError,StopIteration) as error:
                     if row['id'] in strict:raise ValueError(str(error)) from error
                     row['history'].append(dict(action='approval_invalidated',at=now(),reason=str(error)))
@@ -213,7 +267,7 @@ class ReviewStore:
                     (folder/'reviews'/f"{row['id']}.json").unlink(missing_ok=True)
             state['exports']={s:len(exports[s]) for s in SPLITS};state['verified_at']=now()
             for s,examples in exports.items():
-                (folder/(s+'.jsonl')).write_text(''.join(json.dumps(e,ensure_ascii=False,allow_nan=False)+'\n' for e in examples))
+                (folder/(s+'.jsonl')).write_text(''.join(examples))
             (folder/'state.json').write_bytes(encoded(state))
             for p in folder.rglob('*'):
                 if p.is_file():
@@ -224,13 +278,21 @@ class ReviewStore:
             link.unlink(missing_ok=True);shutil.rmtree(folder);raise
         # Keep current and the previous complete snapshot, not hundreds of dataset copies.
         for old in self.versions.glob('snapshot-*'):
-            if old not in (folder,previous):
+            if old not in (folder,previous) and old.name not in state.get('preserved_snapshots', []):
                 try:shutil.rmtree(old)
                 except OSError:pass  # Publication succeeded; an old snapshot can be removed next time.
 
     def summary(self):
         state=self.state();counts={s:sum(r['status']==s for r in state['candidates']) for s in ('pending','approved','rejected')}
         exports=state['exports'];ready=all(exports[s]>=1 for s in SPLITS)
+        if state.get('bulk_review'):
+            lines = ['| Partition | Pending | Approved | Rejected | Exported | Total |',
+                     '| --- | ---: | ---: | ---: | ---: | ---: |']
+            for split in SPLITS:
+                rows = [r for r in state['candidates'] if r['split']==split]
+                nums = [sum(r['status']==s for r in rows) for s in ('pending','approved','rejected')]
+                lines.append(f'| {split} | {nums[0]} | {nums[1]} | {nums[2]} | {exports[split]} | {len(rows)} |')
+            return '\n'.join(lines)+'\n\nAll approved examples export automatically. Pending and rejected examples never export. Each physical location stays in its assigned partition.'
         return f"Pending **{counts['pending']}** · Approved **{counts['approved']}** · Rejected **{counts['rejected']}** | Exported train **{exports['train']}** / validation **{exports['validation']}** / test **{exports['test']}** · T0 {'ready' if ready else 'needs 1/1/1'}"
 
 
@@ -264,6 +326,41 @@ def candidate_html(store, row):
     return card,json.dumps(detail,ensure_ascii=False,indent=2)
 
 
+def no_change_target(text, result):
+    """Prepare a human-requested draft; never synthesize endpoint observations.
+
+    The lexical check only flags obvious retained change claims for manual editing.
+    It is deliberately conservative and is not a semantic consistency validator.
+    """
+    parsed = harness.parse_response(text, result['alias_map'])
+    require(parsed['valid'], 'Target contract: '+'; '.join(parsed['errors']))
+    require(len(parsed['parsed_output']['transitions']) == 1, 'No change requires one two-image comparison')
+    value = parsed['parsed_output']; transition = value['transitions'][0]
+    require(transition['suitability'] in ('good','limited'), 'No change requires a comparable pair; unsuitable is not no change')
+    require('unreadable_frame' not in transition['limitation_tags'], 'No change requires readable photographs')
+    require(all(frame.get('status') != 'confirmed_blank' for frame in result['frame_quality']), 'No change requires readable photographs')
+    harness.validate_temporal_result(result)
+    days = result['temporal_profiles']['selected_window']['duration_days']
+    require(days is None or type(days) is int and days >= 0, 'Unresolved elapsed interval')
+    if days is None:
+        caption = 'No discernible change between photographs; the elapsed interval is unavailable.'
+    elif days == 0:
+        caption = 'No discernible change between photographs with the same recorded calendar date.'
+    else:
+        caption = f'No discernible change between photographs recorded {days} calendar day'+('' if days == 1 else 's')+' apart.'
+    transition.update(change_present='no', change_types=[], caption=caption,
+                      temporal_interpretation=caption+' Unobserved changes between photographs cannot be ruled out.')
+    retained = [(f'evidence[{i}].description',e['description']) for i,e in enumerate(transition['evidence'])]
+    retained += [(f'persistent_elements[{i}].description',e['description']) for i,e in enumerate(transition['persistent_elements'])]
+    retained.append(('uncertainty',transition['uncertainty']))
+    change_words = r'\b(grow\w*|grew|increas\w*|decreas\w*|disappear\w*|remov\w*|emerg\w*|expand\w*|shrink\w*|became|become\w*|changed|changing|denser|greener|fewer|more|new|brighter|darker)\b'
+    fields = [name for name,content in retained if re.search(change_words,content,re.IGNORECASE)]
+    draft = json.dumps(value,ensure_ascii=False,indent=2)
+    checked = harness.parse_response(draft,result['alias_map'])
+    require(checked['valid'], 'Corrected target contract: '+'; '.join(checked['errors']))
+    return draft, fields
+
+
 def build_app(store):
     """One pair at a time; decisions require the exact displayed revision and target."""
     import gradio as gr
@@ -277,7 +374,7 @@ def build_app(store):
     '''
     keyboard='''() => {if(window.vlmReviewKeys)return;window.vlmReviewKeys=true;document.addEventListener('keydown',e=>{
       if(e.ctrlKey||e.metaKey||e.altKey||e.target.closest('input,textarea,[contenteditable="true"],.cm-editor'))return;
-      const ids={a:'approve',r:'reject',s:'skip',e:'edit',ArrowLeft:'previous',ArrowRight:'next'};const id=ids[e.key];
+      const ids={a:'approve',r:'reject',s:'skip',e:'edit',n:'no-change',N:'no-change',ArrowLeft:'previous',ArrowRight:'next'};const id=ids[e.key];
       if(id){const b=document.querySelector('#review-'+id);if(b&&!b.disabled){e.preventDefault();b.click();}}});}'''
     with gr.Blocks(title='Supervision review',analytics_enabled=False) as demo:
         gr.Markdown('## Supervision review\nReview the photographs and corrected target. Nothing trains automatically.')
@@ -297,6 +394,7 @@ def build_app(store):
             reject=gr.Button('Reject [R]',elem_id='review-reject')
             skip=gr.Button('Skip [S]',elem_id='review-skip')
             edit=gr.Button('Edit target [E]',elem_id='review-edit')
+            no_change=gr.Button('No change [N]',elem_id='review-no-change')
             next_button=gr.Button('Next →',elem_id='review-next')
         gr.Markdown('**Approve** records your review of this exact target **and your authorization to use both photographs for the intended training/evaluation purpose below**, retaining their license and attribution. It validates and exports through the SFT converter. It does not establish legal rights or launch training.')
         with gr.Accordion('Reviewer and intended use',open=False):
@@ -337,6 +435,15 @@ def build_app(store):
             try:
                 row=store.get(key)
                 if action in ('approve','mark_reviewed'):
+                    require(not shown.get('no_change_manual_required'), 'Retained change claims need manual review. Edit and Save target before approval.')
+                if action=='edit' and shown.get('no_change_manual_required'):
+                    require(text!=shown['prepared_target'], 'Edit the retained change claims before saving this draft')
+                if action=='approve' and shown.get('prepared_target')==text:
+                    # Only the explicit approval action persists this shortcut draft,
+                    # through the same edit/reapproval mechanism as the JSON editor.
+                    row=store.decide(key,'edit',shown['token'],name,use,target=text)
+                    shown=dict(id=key,token=token(row))
+                if action in ('approve','mark_reviewed'):
                     require(text==row['target'],'Unsaved edits: save target before approval or marking reviewed')
                 before=[r['id'] for r in store.state()['candidates'] if (part=='All' or r['split']==part) and (place=='All' or r['location']==place) and (filter_status=='All' or r['status']==filter_status)]
                 store.decide(key,action,shown['token'],name,use,target=text if action=='edit' else None)
@@ -347,12 +454,36 @@ def build_app(store):
             except (OSError,ValueError,KeyError,TypeError,StopIteration) as error:
                 output=list(view(part,place,filter_status,key,'Blocked: '+str(error)))
                 if text != store.get(key)['target']:
-                    output[3]=text;output[8]=gr.update(open=True)
+                    output[0]=shown;output[3]=text;output[8]=gr.update(open=True)
+                return tuple(output)
+
+        def prepare_no_change(shown,part,place,filter_status,text):
+            if not shown:return view(part,place,filter_status,message='Select an example first.')
+            key=shown['id']
+            try:
+                row=store.get(key)
+                require(token(row)==shown['token'],'Example changed in another tab; reload before correcting')
+                require(text==row['target'],'Unsaved edits: save or reload before No change')
+                _,result=store.source(row)
+                draft,fields=no_change_target(text,result)
+                message='No change draft — not saved or approved. Check retained evidence, persistent elements and uncertainty against both photographs.'
+                if fields: message+=' Possible change claims in '+', '.join(fields)+': correct these manually and Save target before approval.'
+                else: message+=' Approve [A] confirms this draft; use Save target for manual corrections.'
+                output=list(view(part,place,filter_status,key,message))
+                output[0]=dict(id=key,token=token(row),prepared_target=draft,no_change_manual_required=bool(fields))
+                output[2],output[4]=candidate_html(store,dict(row,target=draft,status='pending',approval=None))
+                output[3]=draft;output[8]=gr.update(open=True)
+                return tuple(output)
+            except (OSError,ValueError,KeyError,TypeError,StopIteration) as error:
+                output=list(view(part,place,filter_status,key,'Blocked: '+str(error)))
+                if text != store.get(key)['target']:
+                    output[0]=shown;output[3]=text;output[8]=gr.update(open=True)
                 return tuple(output)
 
         filters=[partition,location,status]
         for control in filters:control.change(lambda p,l,s:view(p,l,s),filters,outputs)
         selection.input(lambda key,p,l,s:view(p,l,s,key),[selection,*filters],outputs)
+        no_change.click(prepare_no_change,[shown,*filters,editor],outputs)
         for button,action in [(approve,'approve'),(reject,'reject'),(skip,'skip'),(save,'edit'),(mark,'mark_reviewed')]:
             button.click(lambda shown,p,l,s,n,u,t,action=action:change(action,shown,p,l,s,n,u,t),[shown,*filters,reviewer,purpose,editor],outputs)
         for button,direction in [(previous,-1),(next_button,1)]:

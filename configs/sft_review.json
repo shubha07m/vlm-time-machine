@@ -1,0 +1,14 @@
+{
+  "default_partition": "train",
+  "location_assignments": {
+    "harvard": "train",
+    "acadia": "validation",
+    "alleypond": "validation",
+    "eiffel-tower": "validation",
+    "nps-glacier-swiftcurrent": "validation",
+    "admixpasture": "test",
+    "alligatorriver": "test",
+    "victoria-memorial-kolkata": "test",
+    "nps-glacier-piegan": "test"
+  }
+}

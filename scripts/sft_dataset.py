@@ -31,6 +31,7 @@ def validate_example(example, root):
         path = portable_path(root, image['path'])
         require(digest(path.read_bytes()) == image['sha256'], 'Image checksum mismatch')
     provenance = example['provenance']
+    require(isinstance(provenance.get('response_review'), dict), 'Explicit response approval required; pending candidates cannot train')
     source = portable_path(root, provenance['source_result']['path'])
     with tempfile.TemporaryDirectory(prefix='sft-replay-') as folder:
         review, split = Path(folder)/'review.json', Path(folder)/'split.json'
@@ -49,7 +50,7 @@ def load_partitions(root, paths, snapshot_dir=None):
     resolved = {s: portable_path(root, paths[s]) for s in SPLITS}
     # A GUI publication can switch current atomically; never mix versions.
     require(len({p.parent for p in resolved.values()}) == 1, 'Partitions must belong to one snapshot directory')
-    dataset, provenance, locations, hashes = {}, {}, {}, {}
+    dataset, provenance, locations, hashes, pairs = {}, {}, {}, {}, set()
     for split in SPLITS:
         raw = resolved[split].read_bytes()
         rows = [json.loads(line) for line in raw.splitlines() if line.strip()]
@@ -57,6 +58,9 @@ def load_partitions(root, paths, snapshot_dir=None):
         for row in rows:
             require(row['split'] == split, 'Export partition mismatch')
             validate_example(row, root)
+            pair = tuple(image['sha256'] for image in row['images'])
+            require(pair not in pairs, 'Equivalent image pair occurs more than once in approved exports')
+            pairs.add(pair)
             group = row['physical_location_id']
             require(group not in locations or locations[group] == split, 'Physical location crosses partitions')
             locations[group] = split

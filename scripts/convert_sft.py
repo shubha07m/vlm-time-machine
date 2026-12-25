@@ -93,6 +93,27 @@ def convert(result_path, review_path, split_path, data_root, *, split='train'):
     require(review.get('schema_version') == 1, 'Unsupported response review schema')
     reviewed(review)
     require(review.get('source_result_sha256') == digest(result_bytes), 'Review is not bound to this result')
+    return _prepare(result_path, result_bytes, result, review, split_plan, root, split,
+                    digest(review_bytes), digest(split_bytes))
+
+
+def inspect_candidate(result_path, split_plan, data_root, *, split='train', target=None):
+    """Check converter inputs without inventing approval or authorizing image use.
+
+    This pending record is deliberately not an approved dataset export. Conversion
+    still requires the unchanged public approval gate above.
+    """
+    root = Path(data_root).expanduser().resolve()
+    path = within(root, Path(result_path).expanduser().resolve())
+    raw = path.read_bytes(); result = json.loads(raw)
+    record = _prepare(path, raw, result, None, split_plan, root, split, None, None, target)
+    record['status'] = 'pending'
+    return record
+
+
+def _prepare(result_path, result_bytes, result, review, split_plan, root, split,
+             review_hash, split_hash, target=None):
+    """Shared provenance/pixel/prompt checks for pending inspection and conversion."""
     harness = result_harness(result)
     require(result.get('response_origin') == 'vlm', 'Application input checks are not VLM supervision')
     mode = result['metadata_mode']
@@ -105,7 +126,7 @@ def convert(result_path, review_path, split_path, data_root, *, split='train'):
             original['parsed_output'] == result['parsed_output'] and original['output'] == result['output'] and
             result['status'] == ('valid' if original['valid'] else 'runtime_error' if result['raw_response'] is None else 'invalid'),
             'Saved response or reference mapping is inconsistent')
-    accepted = review['accepted_response']
+    accepted = review['accepted_response'] if review is not None else target if target is not None else result['raw_response']
     require(isinstance(accepted, str), 'Accepted response must be exact alias-based JSON text')
     parsed = harness.parse_response(accepted, mapping)
     require(parsed['valid'], 'Accepted response violates the alias-based output contract')
@@ -117,15 +138,18 @@ def convert(result_path, review_path, split_path, data_root, *, split='train'):
     sequence = next((s for s in manifest['sequences'] if s['id'] == result['sequence']['id']), None)
     require(sequence is not None and sequence['image_ids'] == result['sequence']['image_ids'], 'Unresolved/changed sequence')
     require(any(sequence['image_ids'][i:i + len(ids)] == ids for i in range(len(sequence['image_ids']))), 'Images are not a contiguous sequence window')
-    scoped = scoped_rights(review, [index[i] for i in ids], split)
+    scoped = scoped_rights(review, [index[i] for i in ids], split) if review is not None else None
     loaded, images, current = [], [], []
     for alias, row in zip(mapping, observations):
         require(row['id'] in index, 'Unresolved image reference')
         stored = index[row['id']]
-        require(scoped is not None or stored.get('training_status') == 'approved', 'Image is not approved for training')
-        rights = scoped if scoped is not None else stored.get('training_review', {})
-        reviewed(rights)
-        require(isinstance(rights.get('evidence'), str) and rights['evidence'].strip(), 'Missing training-rights evidence')
+        require(stored.get('training_status') != 'rejected', 'Registry rights rejection blocks supervision')
+        rights = None
+        if review is not None:
+            require(scoped is not None or stored.get('training_status') == 'approved', 'Image is not approved for training')
+            rights = scoped if scoped is not None else stored.get('training_review', {})
+            reviewed(rights)
+            require(isinstance(rights.get('evidence'), str) and rights['evidence'].strip(), 'Missing training-rights evidence')
         filename, _ = validate_local(stored, manifest_path.parent, root, manifest['image_limits'])
         from PIL import Image
         with Image.open(filename) as image:
@@ -158,7 +182,7 @@ def convert(result_path, review_path, split_path, data_root, *, split='train'):
                    'raw_response', 'status', 'validation', 'response_origin', 'frame_quality')}
     provenance.update(source_result=dict(path=result_path.relative_to(root).as_posix(), sha256=digest(result_bytes)),
                       current_manifest_sha256=digest(manifest_bytes), response_review=review,
-                      review_sha256=digest(review_bytes), split_plan=split_plan, split_plan_sha256=digest(split_bytes))
+                      review_sha256=review_hash, split_plan=split_plan, split_plan_sha256=split_hash)
     if result['result_schema_version'] == 4:
         provenance.update({k: copy.deepcopy(result[k]) for k in
                            ('temporal_profiles', 'temporal_provenance', 'temporal_profile_mode')})
