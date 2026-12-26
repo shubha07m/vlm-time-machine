@@ -2,9 +2,7 @@
 
 Copyright © 2026 Shubhabrata Mukherjee.
 
-This notice covers original project software and documentation. **No repository
-software license is currently granted.** Copyright notice alone does not grant
-permission to reuse the code.
+Original project software and documentation are licensed under the [MIT License](LICENSE).
 
 Third-party photographs, pretrained models, dependencies and datasets retain their
 own licenses and attribution requirements. This project claims no ownership of

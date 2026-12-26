@@ -111,8 +111,7 @@ The initial elastic extension introduced isolated campaign roots and frozen plan
 Offline tests passed before live PhenoCam pagination exposed an HTTP next-link bug.
 The narrow HTTPS normalization fix then passed a four-image/two-location download
 and a zero-request rerun, respecting a 429 cooldown. Diversification later verified
-Commons/LOC/NPS metadata-only discovery. These historical choices and evidence remain
-in PROGRESS; the old campaign-directory commands are superseded by unified storage.
+Commons/LOC/NPS metadata-only discovery. The old campaign-directory commands are superseded by unified storage.
 
 ## Verified migration and compatibility
 

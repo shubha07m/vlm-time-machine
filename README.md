@@ -71,7 +71,7 @@ The teacher retains higher micro and class-macro F1. This benchmark has **ten pa
 From a fresh clone:
 
 ```sh
-git clone --branch dev https://github.com/shubha07m/vlm-time-machine.git
+git clone https://github.com/shubha07m/vlm-time-machine.git
 cd vlm-time-machine
 conda env create -f environment-local.yml
 conda activate vlm-time-machine
@@ -89,10 +89,10 @@ Open **http://127.0.0.1:7860**. Use **Time Machine** for playback or **Model com
 | [Training](docs/training.md) · [Contract](docs/training_contract.md) | Completed optimization/SFT study; input, masking and approval safeguards |
 | [Evaluation](docs/evaluation.md) | Registry, metrics, six-model results, report reproduction and comparison UI |
 | [Inference benchmark](docs/inference_benchmark.md) | Separate 201-pair schema-optimization experiment |
-| [Engineering history](PROGRESS.md) · [Visual credits](docs/showcase.md) | Completed experiments, failures, evidence and attribution |
+| [Visual credits](docs/showcase.md) | Demonstration provenance, limitations and third-party attribution |
 
 ### Scope and product direction
 
 VLM Time Machine is a research and engineering prototype demonstrating temporal visual analysis, multimodal post-training and resource-efficient local execution. A natural product extension is to let users upload photographs, optionally provide dates and contextual metadata, and explore AI-generated change descriptions through an interactive timeline. The current model was adapted using 40 training examples; broader validation across diverse scenes and incomplete metadata is necessary before dependable general-purpose use.
 
-Verified on local Apple MPS; CUDA compatibility is unverified. Results use a small dataset and one seed. Copyright © 2026 Shubhabrata Mukherjee, original project code and documentation. Third-party assets retain their own rights. [Authorship and license status](AUTHORSHIP.md).
+Verified on local Apple MPS; CUDA compatibility is unverified. Results use a small dataset and one seed. Copyright © 2026 Shubhabrata Mukherjee, original project code and documentation. Licensed under [MIT](LICENSE). Third-party assets retain their own rights; see [authorship and attribution](AUTHORSHIP.md).

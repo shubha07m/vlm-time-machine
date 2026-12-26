@@ -251,5 +251,5 @@ python -m unittest discover -s tests -v
 
 Fixtures cover manually calculated metrics, malformed/fenced/schema-invalid responses,
 undefined classes, empty label sets, stale-cache rejection, fresh-process resume, report
-reproduction, isolated human reviews and CPU-only UI construction. Real browser checks
-and benchmark results are recorded in PROGRESS.md and the benchmark verification directory.
+reproduction, isolated human reviews and CPU-only UI construction. The completed benchmark results are documented above; local benchmark artifacts retain
+the full verification evidence.

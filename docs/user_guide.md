@@ -92,8 +92,8 @@ python scripts/collect_data.py --config configs/collection_pilot.json
 ```
 
 See the [collection plan](data_collection_plan.md) for source limits and advanced
-controls. The earlier 300-image request was not achieved; actual history and shortfalls
-remain in PROGRESS.md.
+controls. The earlier 300-image request was not achieved; the collection plan records source
+limits and the completed collection.
 
 ## Offline inference
 
@@ -254,13 +254,12 @@ Transfer the entire data root; paths also support `VLM_DATA_DIR`. Everything und
 python -m unittest discover -s tests -q
 ```
 
-Run the complete offline regression suite after implementation changes. Historical
-counts and integrity inventories are preserved in PROGRESS.md.
+Run the complete offline regression suite after implementation changes. Dataset manifests and frozen snapshots preserve provenance and integrity checks.
 The visualization UI and frozen Schema 3 contract have been personally tested and accepted
 by the user; the 61 current approvals include all three original T0 targets.
 
 See [ARCHITECTURE.md](../ARCHITECTURE.md) for interfaces and the output contract,
-and [PROGRESS.md](../PROGRESS.md) for measured outcomes and limitations.
+[training](training.md) and [evaluation](evaluation.md) for measured outcomes and limitations.
 
 ## Saved-result evaluation and retrospective analysis
 
