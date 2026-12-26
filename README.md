@@ -10,6 +10,10 @@ VLM Time Machine analyzes how real-world scenes evolve across time by combining 
 
 *Piegan Glacier, 2015 → 2025: the actual photograph slider, across 3,652 days. Photographs: USGS McKeon / NPS Lombardi, U.S. public domain. [Static view, sources and capture details](docs/showcase.md).*
 
+> **AI-generated · fine-tuned Qwen3-VL-2B, BF16 LoRA epoch 4**\
+> “Glacier appears more exposed under bright sunlight, with clearer sky and reduced overcast.”\
+> September 2015 → September 2025 · 3,652 calendar days. An unverified model observation, not a scientific conclusion.
+
 Explore chronological photographs, compare before/after views, and read explanations grounded in recorded dates. Playback and model comparison use saved results **without loading a VLM**. Environmental and glacier monitoring, seasonal vegetation assessment, urban change and longitudinal scientific observations are potential applications—not validated domain-general capabilities.
 
 ## Engineering highlights
@@ -86,5 +90,9 @@ Open **http://127.0.0.1:7860**. Use **Time Machine** for playback or **Model com
 | [Evaluation](docs/evaluation.md) | Registry, metrics, six-model results, report reproduction and comparison UI |
 | [Inference benchmark](docs/inference_benchmark.md) | Separate 201-pair schema-optimization experiment |
 | [Engineering history](PROGRESS.md) · [Visual credits](docs/showcase.md) | Completed experiments, failures, evidence and attribution |
+
+### Scope and product direction
+
+VLM Time Machine is a research and engineering prototype demonstrating temporal visual analysis, multimodal post-training and resource-efficient local execution. A natural product extension is to let users upload photographs, optionally provide dates and contextual metadata, and explore AI-generated change descriptions through an interactive timeline. The current model was adapted using 40 training examples; broader validation across diverse scenes and incomplete metadata is necessary before dependable general-purpose use.
 
 Verified on local Apple MPS; CUDA compatibility is unverified. Results use a small dataset and one seed. Copyright © 2026 Shubhabrata Mukherjee, original project code and documentation. Third-party assets retain their own rights. [Authorship and license status](AUTHORSHIP.md).
