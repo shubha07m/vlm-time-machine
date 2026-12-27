@@ -313,3 +313,28 @@ The campaign CLI requires `--campaign NAME` even for help; use
 `python scripts/infer_campaign.py --campaign HELP_ONLY --help` to inspect inherited
 inference options without creating a campaign. Bare `--help` currently reports the
 missing campaign argument. This is a CLI usability limitation, not an inference failure.
+
+## Downloadable saved-result demonstration
+
+After installing `environment-local.yml`, run `python scripts/demo.py` from the repository.
+It downloads the checksum-pinned `demo/samples-v1.zip` and opens the existing app at
+http://127.0.0.1:7860. The default `.demo-data/v1` directory is separate from private `data/`.
+Existing unrelated directories and changed sample files are rejected, never overwritten.
+Use `--port 7861`, `--data-root /chosen/new/sample-directory`, or `--no-launch` as needed.
+For offline installation from a clone: `python scripts/demo.py --bundle demo/samples-v1.zip`.
+No pretrained weights, authentication or accelerator is needed for saved playback/comparison.
+
+Two selected demonstrations are included: Piegan Glacier 2015–2025 and Harvard Forest's
+2024 seasonal sequence. Five photographs preserve the original temporal context. Piegan
+has three saved model predictions; Harvard has the teacher response only. Unavailable
+responses remain explicit. No approved training targets or aggregate benchmark are shipped.
+[Credits and provenance](../demo/SOURCES.md) describe the separate inference precisions and
+known prediction limitations. Do not interpret the selected examples as representative quality.
+
+## Published validation-selected adapter
+
+The [BF16 E4 LoRA adapter](https://huggingface.co/shubha07m/vlm-time-machine-qwen3-vl-2b-lora)
+is separate from the saved-result demo. Its model card provides exact base revision,
+loading commands, checksums, evaluation scope and Apache-2.0 licensing/third-party notices.
+New inference requires the pinned base-model weights and compatible hardware; downloading
+this adapter is not necessary for the demonstration. Original software remains MIT licensed.

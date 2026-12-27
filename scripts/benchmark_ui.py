@@ -107,7 +107,11 @@ def compare(root,key,example_id,left,right,blind=False,reference=False):
  for i,im in enumerate(meta['images']):
   pair+='<figure style="margin:0"><img style="width:100%;height:300px;object-fit:contain" alt="'+('Earlier' if i==0 else 'Later')+' photograph" src="'+image_data(root,im)+'"><figcaption>'+esc(meta['dates'][i])+'</figcaption></figure>'
  pair+='</div><p class="small">Pair '+esc(example_id[:12])+'. Recorded dates; AI predictions require human review.</p>'
- if reference:pair+='<details open><summary>Human-approved reference</summary><pre>'+esc(ex['example']['messages'][-1]['content'][0]['text'])+'</pre></details>'
+ if reference:
+  messages=ex['example'].get('messages',[])
+  if messages and messages[-1].get('role')=='assistant':
+   pair+='<details open><summary>Human-approved reference</summary><pre>'+esc(messages[-1]['content'][0]['text'])+'</pre></details>'
+  else:pair+='<p>No human reference annotation is distributed with this demonstration.</p>'
  pair+='</section>';reviews=load_reviews(run,manifest)
  def prediction(k):
   path=run/'models'/k/'predictions'/(example_id+'.json');pred=read(path) if path.exists() else None

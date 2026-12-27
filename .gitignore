@@ -17,3 +17,6 @@ PROJECT.md
 
 # Private complete engineering history (preserved locally).
 /PROGRESS.md
+
+# Downloaded public demo; keep separate from the private data root.
+/.demo-data/

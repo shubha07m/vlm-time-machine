@@ -324,3 +324,12 @@ compliance do not establish visual grounding or generalization.
 ```sh
 python -m unittest discover -s tests -v
 ```
+
+## Released checkpoint
+
+The validation-selected **BF16 epoch-4** adapter is distributed separately on
+[Hugging Face](https://huggingface.co/shubha07m/vlm-time-machine-qwen3-vl-2b-lora).
+It is the same adapter evaluated in the six-model benchmark, not the final epoch-5 adapter.
+Its weight SHA-256 is `6a764f53d5c396ccf4dde74b70f1b4ce8d7c39070b9a988366b89e514d74c067`.
+The model card documents pinned loading, source attribution and adapter licensing separately
+from the MIT software. The original five-epoch experiment and its endpoint remain unchanged.

@@ -14,27 +14,17 @@ VLM Time Machine analyzes how real-world scenes evolve across time by combining 
 > “Glacier appears more exposed under bright sunlight, with clearer sky and reduced overcast.”\
 > September 2015 → September 2025 · 3,652 calendar days. An unverified model observation, not a scientific conclusion.
 
+**[Run the saved-result demo](#quick-start)** · **[BF16 E4 LoRA adapter on Hugging Face](https://huggingface.co/shubha07m/vlm-time-machine-qwen3-vl-2b-lora)**
+
 Explore chronological photographs, compare before/after views, and read explanations grounded in recorded dates. Playback and model comparison use saved results **without loading a VLM**. Environmental and glacier monitoring, seasonal vegetation assessment, urban change and longitudinal scientific observations are potential applications—not validated domain-general capabilities.
 
 ## Engineering highlights
 
-- **Multimodal post-training:** A **40/10/10 location-disjoint experiment**, **8.72M trainable LoRA parameters**, assistant-only supervision and validation-based checkpoint selection. Base → BF16 E4 strict schema validity: **0% → 90%** on ten test examples.
-- **Memory-efficient local training:** **85.7% lower sampled peak live memory** in matched single-update diagnostics. BF16 + checkpointing completed **five epochs / 50 updates in 29.54 minutes** on Apple M4 Max, with isolated execution and resource safeguards; AMP stayed off.
-- **Reproducible evaluation:** **Six model/checkpoint entries, 60 completed attempts**, standard classification metrics, provenance-aware caching, automated reports and interactive comparison. BF16 E4 mean inference latency was **40.1% lower** than Teacher 4B under common settings.
+- **Location-disjoint multimodal post-training:** Qwen3-VL-2B, **40/10/10** train/validation/test examples and **8.72M** trainable LoRA parameters. Audited assistant-only masking, frozen-base integrity checks and validation-selected **BF16 epoch 4**; strict schema validity rose **0% → 90%**.
+- **Inference optimization before fine-tuning:** A separate frozen **4B** study across **201 matched pairs** reduced generation latency **52.5%**, generated tokens **50.5%**, and structural failures **81.0%** through combined prompt/output-contract redesign.
+- **Memory-efficient local training:** Matched FP32/BF16 × checkpointing diagnostics measured **85.7% lower sampled peak live memory** with BF16 + checkpointing. Five epochs and 50 updates completed in **29.54 minutes** on Apple M4 Max; BF16 loading used **AMP off**.
 
 ## Results
-
-<picture>
-  <source media="(max-width: 600px)" srcset="docs/assets/training-memory-mobile.svg">
-  <img src="docs/assets/training-memory.svg" alt="Four matched single-update memory measurements; combined reduction 85.7%">
-</picture>
-
-<picture>
-  <source media="(max-width: 600px)" srcset="docs/assets/training-convergence-mobile.svg">
-  <img src="docs/assets/training-convergence.svg" alt="BF16 training and validation losses from the original base through five epochs">
-</picture>
-
-The collection contains **234 photographs across 25 places**, with **190/209 structurally valid Schema 3 transitions**. An independent [inference-optimization study](docs/inference_benchmark.md), conducted before model fine-tuning, found **52.5% lower mean generation latency** across 201 matched pairs. Prompt and output contract changed together; this is separate from SFT.
 
 ### Common-BF16 model benchmark
 
@@ -55,7 +45,31 @@ Classification uses **normalized all-attempt** scoring: normalization removes on
   <img src="docs/assets/prediction-performance.svg" alt="Three models on ten examples each: strict schema validity, normalized change-presence accuracy and exact change-type agreement">
 </picture>
 
-The teacher retains higher micro and class-macro F1. This benchmark has **ten partially inspected, location-disjoint examples**; human semantic scoring remains incomplete. Formatting, loss and label agreement do not establish improved general visual or temporal reasoning. [Complete six-model results and metric definitions →](docs/evaluation.md)
+The student improved normalized change-presence accuracy **50% → 80%** and exact change-type agreement **0% → 60%**, with **40.1% lower mean latency** than the teacher. The teacher retains higher micro F1 (**0.762 versus 0.500**) and class-macro F1. This benchmark has **ten partially inspected, location-disjoint examples**; human semantic scoring remains incomplete. Formatting, loss and label agreement do not establish improved general visual or temporal reasoning. [Complete six-model results and metric definitions →](docs/evaluation.md)
+
+### Prompt and output-contract optimization
+
+**35.65 → 16.94 seconds**, **528.00 → 261.31 generated tokens**, **58 → 11 structural failures**.
+All 201 matched pairs include invalid outputs. Prompt instructions and contract changed together;
+this separate frozen 4B experiment predates LoRA and does not establish semantic improvement.
+[Matching policy and reproduction](docs/inference_benchmark.md).
+
+<picture>
+  <source media="(max-width: 600px)" srcset="docs/assets/inference-comparison-mobile.svg">
+  <img src="docs/assets/inference-comparison.svg" alt="Matched 201-pair inference optimization: latency, generated tokens and structural failures">
+</picture>
+
+### Training memory and computation
+
+<picture>
+  <source media="(max-width: 600px)" srcset="docs/assets/training-memory-mobile.svg">
+  <img src="docs/assets/training-memory.svg" alt="Four matched single-update diagnostics: FP32/BF16 with checkpointing off/on; 85.7% lower sampled peak live memory">
+</picture>
+
+Combined BF16 + checkpointing reduced sampled live memory **37.64 → 5.39 GiB**, while
+update time increased **11.58 → 14.74 seconds** (**27.3%**) for the same four microbatches.
+These are single-update diagnostics, not full-run peaks. The completed BF16 run's sampled
+live-memory maximum was **5.71 GiB**. [Training study and convergence](docs/training.md).
 
 ### One qualitative comparison
 
@@ -68,17 +82,25 @@ The teacher retains higher micro and class-macro F1. This benchmark has **ten pa
 
 ## Quick start
 
-From a fresh clone:
-
 ```sh
 git clone https://github.com/shubha07m/vlm-time-machine.git
 cd vlm-time-machine
 conda env create -f environment-local.yml
 conda activate vlm-time-machine
-python scripts/app.py --port 7860
+python scripts/demo.py
 ```
 
-Open **http://127.0.0.1:7860**. Use **Time Machine** for playback or **Model comparison** for compatible saved benchmarks. The clone contains code and documentation, **not private datasets, cached weights, adapters or evaluation artifacts**. Without supplied data the application shows an empty state. An authorized collection can be selected with `--data-root /path/to/data`; saved-result browsing needs no model checkpoint.
+Open **http://127.0.0.1:7860**. The command downloads and verifies the **1.36 MB**
+[sample bundle](demo/samples-v1.zip), installs it separately under `.demo-data/v1`, and
+launches the existing application. **No model weights, Hugging Face token, GPU or MPS are
+required.** Time Machine provides playback/slider controls; Model comparison reads saved
+responses. The selected Piegan Glacier and Harvard Forest examples are demonstrations,
+not representative benchmark evidence. [Sample credits and provenance](demo/SOURCES.md).
+
+Offline alternative: `python scripts/demo.py --bundle demo/samples-v1.zip`.
+Private collections remain separate: `python scripts/app.py --data-root /path/to/data`.
+A fresh clone excludes the full collection, approvals, weights, adapters and evaluation
+runs; launching `app.py` without supplied data still shows an empty state.
 
 ## Documentation
 
