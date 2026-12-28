@@ -387,11 +387,12 @@ def viewer_html(payload):
            'style="width:100%;height:1150px;border:0;background:#f6f4ee;border-radius:20px" srcdoc="' + html.escape(document, quote=True) + '"></iframe>'
 
 
-def build_app(data_root, seconds=3.5, fade=1.0):
+def build_app(data_root, seconds=3.5, fade=1.0, demo_protocol=False):
     """Create a private Gradio shell; playback and comparison stay entirely in the browser."""
     os.environ.setdefault('GRADIO_ANALYTICS_ENABLED', 'False')
     import gradio as gr
     initial = read_catalog(data_root)
+    conditions = CONDITIONS[:1] if demo_protocol else CONDITIONS
     def sequence_choices(catalog, physical):
         journey = next((s for s in catalog.get('journeys', []) if s['location_id'] == physical), None)
         choices, seen = ([('All photographs at this place', journey['id'])] if journey else []), {}
@@ -427,6 +428,8 @@ def build_app(data_root, seconds=3.5, fade=1.0):
     with gr.Blocks(title='Down the Live Memory Lane', analytics_enabled=False) as demo:
         gr.HTML('<div id="masthead"><p>VLM Time Machine / Private collection</p><h1>Down the Live Memory Lane</h1><span>Real photographs. Familiar places. A different moment in time.</span></div>')
         with gr.Tab('Time Machine'):
+            if demo_protocol:
+                gr.Markdown('Curated demo · precomputed results · **Context + timing ON/ON**. AI-generated claims remain unverified.')
             state = gr.State(initial)
             with gr.Row():
                 location = gr.Dropdown(location_choices(initial, condition), value=physical,
@@ -435,14 +438,15 @@ def build_app(data_root, seconds=3.5, fade=1.0):
             with gr.Accordion('Advanced · photograph groups and saved analysis', open=False):
                 sequence = gr.Dropdown(sequence_choices(initial, physical), value=selected, label='Internal photograph group',
                                        filterable=True, elem_id='sequence-select')
-                analysis_choice = gr.Radio(CONDITIONS, value=condition, label='Use a saved explanation', elem_id='analysis-choice')
+                analysis_choice = gr.Radio(conditions, value=condition, label='Use a saved explanation', elem_id='analysis-choice',
+                                           interactive=not demo_protocol)
                 gr.Markdown('Context includes recorded dates and location. Timing adds a computed temporal summary. '
                             'These options select existing results; no model runs here.')
             notice = gr.Markdown(initial['notice'])
             def show(catalog, chosen, option, physical=None):
                 if physical is not None:
                     chosen = select_sequence(catalog, physical, chosen)
-                if option not in [value for _, value in CONDITIONS]:
+                if option not in [value for _, value in conditions]:
                     option = preferred_condition(catalog, chosen)
                 mode, profile = option.split(':')
                 return viewer_html(make_payload(data_root, catalog, chosen, mode, seconds, fade, profile))
@@ -458,10 +462,12 @@ def build_app(data_root, seconds=3.5, fade=1.0):
                 option = preferred_condition(catalog, chosen)
                 return gr.Radio(value=option), show(catalog, chosen, option), gr.Dropdown(choices=location_choices(catalog, option), value=physical)
             def choose_condition(catalog, chosen, option, physical):
-                if option not in dict((v, k) for k, v in CONDITIONS):
+                if option not in dict((v, k) for k, v in conditions):
                     option = 'on:on'
                 return show(catalog, chosen, option, physical), gr.Dropdown(choices=location_choices(catalog, option), value=physical)
             def reload(catalog, physical, chosen, option):
+                if option not in dict((v, k) for k, v in conditions):
+                    option = 'on:on'
                 updated = read_catalog(data_root, catalog)
                 place_ids = [p['id'] for p in updated['locations']]
                 if physical not in place_ids:
@@ -494,6 +500,7 @@ def main(argv=None):
     parser.add_argument('--seconds', type=float, default=3.5, help='Hold each photograph before advancing')
     parser.add_argument('--crossfade', type=float, default=1.0, help='Crossfade seconds for good pairs only')
     parser.add_argument('--coverage', action='store_true', help='Print exact adjacent-transition coverage without launching the UI')
+    parser.add_argument('--demo-protocol', action='store_true', help='Fix curated saved-result demo to Context + timing ON/ON')
     args = parser.parse_args(argv)
     if args.coverage:
         print(json.dumps(coverage_report(read_catalog(args.data_root)), indent=2))
@@ -503,7 +510,7 @@ def main(argv=None):
     # All runtime caches live outside the read-only dataset and repository.
     with tempfile.TemporaryDirectory(prefix='vlm-ui-') as cache:
         os.environ['GRADIO_TEMP_DIR'] = cache
-        demo, css, theme = build_app(args.data_root, args.seconds, args.crossfade)
+        demo, css, theme = build_app(args.data_root, args.seconds, args.crossfade, args.demo_protocol)
         demo.launch(server_name='127.0.0.1', server_port=args.port, share=False, css=css, theme=theme,
                     allowed_paths=[], blocked_paths=[str(Path(args.data_root).resolve())], inbrowser=False)
 

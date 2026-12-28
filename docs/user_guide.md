@@ -317,19 +317,32 @@ missing campaign argument. This is a CLI usability limitation, not an inference 
 ## Downloadable saved-result demonstration
 
 After installing `environment-local.yml`, run `python scripts/demo.py` from the repository.
-It downloads the checksum-pinned `demo/samples-v1.zip` and opens the existing app at
-http://127.0.0.1:7860. The default `.demo-data/v1` directory is separate from private `data/`.
+It downloads the checksum-pinned `demo/samples-v2.zip` and opens the existing app at
+http://127.0.0.1:7860. The default `.demo-data/v2` directory is separate from private `data/`.
 Existing unrelated directories and changed sample files are rejected, never overwritten.
 Use `--port 7861`, `--data-root /chosen/new/sample-directory`, or `--no-launch` as needed.
-For offline installation from a clone: `python scripts/demo.py --bundle demo/samples-v1.zip`.
+For offline installation from a clone: `python scripts/demo.py --bundle demo/samples-v2.zip`.
 No pretrained weights, authentication or accelerator is needed for saved playback/comparison.
 
-Two selected demonstrations are included: Piegan Glacier 2015–2025 and Harvard Forest's
-2024 seasonal sequence. Five photographs preserve the original temporal context. Piegan
-has three saved model predictions; Harvard has the teacher response only. Unavailable
-responses remain explicit. No approved training targets or aggregate benchmark are shipped.
-[Credits and provenance](../demo/SOURCES.md) describe the separate inference precisions and
-known prediction limitations. Do not interpret the selected examples as representative quality.
+Three selected demonstrations contain seven photographs: Piegan Glacier 2015–2025,
+Lincoln Memorial 1915–1917 (year precision, approximate alignment), and Acadia March
+19–21, 2007. All five selectable forward comparisons, including Acadia March 19–21,
+have completed Base 2B, BF16 E4 and Teacher 4B responses. The curated demo fixes
+Context + timing to ON/ON and identifies these as precomputed results; private
+collections retain the advanced ablation controls.
+
+Completion is separate from schema validity and semantic correctness. Fourteen of
+15 responses pass normalized Schema 3 validation. The original Piegan Base response
+is displayed verbatim with its 208-character interpretation / 200-character limit
+failure and an unsupported glacier-advance caveat. Other questionable labels remain
+visible. No approved training targets or aggregate benchmark are shipped.
+[Credits and provenance](../demo/SOURCES.md) document attribution and limitations.
+These selected demonstrations are not representative benchmark evidence.
+
+The versioned default leaves an existing `.demo-data/v1` and private collections
+untouched. For an explicitly published development release, `--ref dev` selects the
+GitHub dev download while still enforcing the local bundle checksum; the default
+uses main. An unpublished or mismatched remote bundle fails rather than using v1.
 
 ## Published validation-selected adapter
 

@@ -13,11 +13,13 @@ def read(path):return json.loads(Path(path).read_text())
 def esc(value):return html.escape(str(value),quote=True)
 
 def presentation(row):
+ from scripts.app import profile_summary
  ex=row['example'];p=ex.get('provenance',{});observations={x['id']:x for x in p.get('observations',[])}
  images=[dict(im,capture=observations.get(im['image_id'],{}).get('capture',{})) for im in ex['images']]
+ profile=p.get('temporal_profiles',{}).get('selected_window')
  return dict(id=row['id'],location=p.get('location',{}).get('name',ex.get('physical_location_id','Unknown place')),
              images=images,dates=[im['capture'].get('value','Unknown date') for im in images],
-             days=p.get('temporal_profiles',{}).get('selected_window',{}).get('duration_days'))
+             days=(profile or {}).get('duration_days'),duration_label=profile_summary(profile).split(' · ',1)[-1])
 
 def image_data(root,image):
  from scripts.app import image_uri
@@ -51,9 +53,13 @@ def save_review(run,model,example_id,scores,rationale,reviewer='local reviewer')
  with path.open('x') as f:json.dump(record,f,indent=2,ensure_ascii=False);f.write('\n');f.flush();os.fsync(f.fileno())
  return record
 
-def panel(pred,label,review=None):
+def panel(pred,label,review=None,demo=False,notes=()):
  if pred is None:return f'<section class="prediction"><h3>{esc(label)}</h3><p class="missing">Prediction unavailable — no saved attempt.</p></section>'
  statuses=' · '.join(f'{mode.title()}: '+('valid' if pred[mode]['schema_valid'] else 'invalid') for mode in ('strict','normalized'))
+ if demo:
+  completion=('Inference failed' if pred.get('runtime_error') else 'Generation reached token limit' if pred.get('reached_token_limit')
+              else 'Inference completed' if pred.get('raw_prediction') else 'No generated response')
+  statuses=completion+' · '+statuses
  p=pred['normalized'].get('parsed_output');transition=p.get('transitions',[{}])[0] if isinstance(p,dict) and isinstance(p.get('transitions'),list) and p['transitions'] else {}
  if not isinstance(transition,dict):transition={}
  body=f'<section class="prediction"><h3>{esc(label)}</h3><p class="status">{esc(statuses)}</p>'
@@ -61,6 +67,8 @@ def panel(pred,label,review=None):
  body+=f'<p class="small">Latency: {esc(latency)} s · Input/generated tokens: {esc(pred.get("input_tokens","N/A"))}/{esc(pred.get("generated_tokens","N/A"))}</p>'
  if pred.get('runtime_error'):body+='<p class="error">'+esc(pred['runtime_error'])+'</p>'
  if pred['normalized']['errors']:body+='<p class="error">'+esc('; '.join(pred['normalized']['errors']))+'</p>'
+ if demo:
+  for note in notes:body+='<p class="small"><strong>Demo review note:</strong> '+esc(note)+'</p>'
  for name in ('caption','change_present','change_types','evidence','persistent_elements','temporal_interpretation','uncertainty','suitability','limitation_tags'):
   value=transition.get(name)
   body+=f'<h4>{esc(name.replace("_"," ").title())}</h4><div>{esc(json.dumps(value,ensure_ascii=False) if isinstance(value,(dict,list)) else value if value is not None else "N/A")}</div>'
@@ -103,7 +111,7 @@ def compare(root,key,example_id,left,right,blind=False,reference=False):
  run=selected_run(root,key);manifest=read(run/'manifest.json');examples={ex['id']:ex for ex in manifest['examples']}
  if example_id not in examples or left not in manifest['models'] or right not in manifest['models']:raise ValueError('Unknown benchmark selection')
  ex=examples[example_id];meta=presentation(ex)
- pair='<section class="benchmark-pair"><h3>'+esc(meta['location'])+'</h3><p>'+esc(' → '.join(meta['dates']))+' · '+esc(meta['days'])+' calendar days</p><div style="display:grid;grid-template-columns:1fr 1fr;gap:16px">'
+ pair='<section class="benchmark-pair"><h3>'+esc(meta['location'])+'</h3><p>'+esc(' → '.join(meta['dates']))+' · '+esc(meta['duration_label'])+'</p><div style="display:grid;grid-template-columns:1fr 1fr;gap:16px">'
  for i,im in enumerate(meta['images']):
   pair+='<figure style="margin:0"><img style="width:100%;height:300px;object-fit:contain" alt="'+('Earlier' if i==0 else 'Later')+' photograph" src="'+image_data(root,im)+'"><figcaption>'+esc(meta['dates'][i])+'</figcaption></figure>'
  pair+='</div><p class="small">Pair '+esc(example_id[:12])+'. Recorded dates; AI predictions require human review.</p>'
@@ -116,7 +124,8 @@ def compare(root,key,example_id,left,right,blind=False,reference=False):
  def prediction(k):
   path=run/'models'/k/'predictions'/(example_id+'.json');pred=read(path) if path.exists() else None
   if pred and (pred.get('model_key')!=k or pred.get('example_id')!=example_id):raise ValueError('Prediction alignment error')
-  return panel(pred,manifest['blind_labels'][k] if blind else manifest['models'][k]['entry']['label'],reviews.get((k,example_id)))
+  return panel(pred,manifest['blind_labels'][k] if blind else manifest['models'][k]['entry']['label'],reviews.get((k,example_id)),
+               demo=manifest.get('curated_demo') is True,notes=manifest.get('demo_review_notes',{}).get(example_id,{}).get(k,[]))
  return pair,prediction(left),prediction(right)
 
 

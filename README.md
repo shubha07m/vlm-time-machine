@@ -90,14 +90,14 @@ conda activate vlm-time-machine
 python scripts/demo.py
 ```
 
-Open **http://127.0.0.1:7860**. The command downloads and verifies the **1.36 MB**
-[sample bundle](demo/samples-v1.zip), installs it separately under `.demo-data/v1`, and
+Open **http://127.0.0.1:7860**. The command downloads and verifies the **0.93 MB**
+[sample bundle](demo/samples-v2.zip), installs it separately under `.demo-data/v2`, and
 launches the existing application. **No model weights, Hugging Face token, GPU or MPS are
 required.** Time Machine provides playback/slider controls; Model comparison reads saved
-responses. The selected Piegan Glacier and Harvard Forest examples are demonstrations,
+responses. The seven photographs from Piegan Glacier, Lincoln Memorial and Acadia are selected demonstrations,
 not representative benchmark evidence. [Sample credits and provenance](demo/SOURCES.md).
 
-Offline alternative: `python scripts/demo.py --bundle demo/samples-v1.zip`.
+Offline alternative: `python scripts/demo.py --bundle demo/samples-v2.zip`.
 Private collections remain separate: `python scripts/app.py --data-root /path/to/data`.
 A fresh clone excludes the full collection, approvals, weights, adapters and evaluation
 runs; launching `app.py` without supplied data still shows an empty state.

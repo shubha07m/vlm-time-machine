@@ -9,6 +9,7 @@ import stat
 import subprocess
 import sys
 import tempfile
+import urllib.parse
 import urllib.request
 import zipfile
 
@@ -79,24 +80,30 @@ def install(blob, destination, spec):
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--data-root', type=Path, default=ROOT / '.demo-data/v1')
+    parser.add_argument('--data-root', type=Path, help='Separate destination; default .demo-data/v<VERSION>')
     parser.add_argument('--bundle', type=Path, help='Use an already downloaded bundle (offline)')
+    parser.add_argument('--ref', help='Download from this GitHub branch/commit; retain the local checksum')
     parser.add_argument('--port', type=int, default=7860)
     parser.add_argument('--no-launch', action='store_true', help='Download and verify only')
     args = parser.parse_args(argv)
     spec = json.loads((ROOT / 'demo/bundle.json').read_text())
+    destination = args.data_root or ROOT / '.demo-data' / f"v{spec['version']}"
     if args.bundle:
         if args.bundle.stat().st_size > MAX_BYTES:
             raise ValueError('Sample archive too large')
         blob = args.bundle.read_bytes()
     else:
-        request = urllib.request.Request(spec['url'], headers={'User-Agent': 'VLM-Time-Machine-demo/1'})
+        url = spec['url']
+        if args.ref:
+            url = url.replace('/main/', '/' + urllib.parse.quote(args.ref, safe='') + '/', 1)
+        request = urllib.request.Request(url, headers={'User-Agent': 'VLM-Time-Machine-demo/1'})
         with urllib.request.urlopen(request, timeout=60) as response:
             blob = response.read(MAX_BYTES + 1)
-    root = install(blob, args.data_root, spec)
+    root = install(blob, destination, spec)
     print(f'Selected saved demonstrations verified at {root}. No model weights or token required.', flush=True)
     if not args.no_launch:
-        subprocess.run([sys.executable, str(ROOT / 'scripts/app.py'), '--data-root', str(root), '--port', str(args.port)], check=True)
+        subprocess.run([sys.executable, str(ROOT / 'scripts/app.py'), '--data-root', str(root), '--port', str(args.port),
+                        '--demo-protocol'], check=True)
 
 
 if __name__ == '__main__':
